@@ -4,8 +4,9 @@ Sales, payments received, customer credit (udhaar), stock, purchases, expenses a
 The computer and Android apps share data kept in your own private GitHub repository.
 
 ## Download
-- **Windows:** [KarobarManagerSetup.exe](https://github.com/Izhar-9715184/karobar-manager/raw/main/docs/download/KarobarManagerSetup.exe)
-- **Android:** [KarobarManager.apk](https://github.com/Izhar-9715184/karobar-manager/raw/main/docs/download/KarobarManager.apk)
+All versions: [Releases](https://github.com/Izhar-9715184/karobar-manager/releases)
+- **Windows:** [KarobarManagerSetup.exe](https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManagerSetup.exe)
+- **Android:** [KarobarManager.apk](https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManager.apk)
 - **Browser:** https://izhar-9715184.github.io/karobar-manager/
 
 Works offline: entries are saved on the device and uploaded when the internet returns.
@@ -41,6 +42,11 @@ Windows "protected your PC" dikhaye to *More info > Run anyway* (installer signe
 | Android app itself | `android/` | New APK, signed with the same private key. |
 
 **Never commit** `signing.keystore`, its password, a GitHub token, or any business data.
+
+### Publishing a new version
+1. If the Android app changed, build the APK and copy it to `docs/download/`.
+2. Raise `version` in `docs/version.json` (raise `apk` too only for a new APK).
+3. Describe the change in `RELEASE_NOTES.md` and push to `main`. GitHub creates the release.
 
 ## Developers
 `build-apk.sh` builds the APK (`KS_PASS` and `signing.keystore` required).

@@ -81,6 +81,21 @@ async function refresh(){
   status();
 }
 
+/* ---------- versions ---------- */
+let latest = store.get('kb_version');   // {version, apk}
+const newer = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true}) > 0;
+const APK_URL = 'https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManager.apk';
+// Screens update by themselves. Only the Android app itself needs a new download.
+const apkOutdated = () => !!(android && latest && newer(latest.apk, android.version ? android.version() : '1.1'));
+async function checkVersion(){
+  try {
+    const v = await (await fetch('version.json', {cache:'no-store'})).json();
+    const changed = JSON.stringify(v) !== JSON.stringify(latest);
+    latest = v; store.set('kb_version', v);
+    if (changed && D && !modal.innerHTML) render(), status();
+  } catch(e){}   // offline: keep what we knew
+}
+
 /* ---------- calculations ---------- */
 function prepare(d){
   d.expenses = d.expenses || [];
@@ -158,7 +173,7 @@ function go(p){ page = p; query = ''; render(); window.scrollTo(0,0); status(); 
 function render(){
   const keys = Object.keys(PAGES).filter(k => owner() || !OWNER_ONLY.includes(k));
   app.innerHTML = `<div class="shell"><nav><b>${esc(D.settings.business_name)}</b>${keys.map(k => `<button data-p="${k}" class="${k===page?'on':''}">${PAGES[k]}</button>`).join('')}</nav>
-  <main>${db.demo ? '<div class="demo">DEMO MODE: data stays on this device only and is not shared.</div>' : '<p id="status" role="status"></p>'}<div id="view"></div></main></div>`;
+  <main>${db.demo ? '<div class="demo">DEMO MODE: data stays on this device only and is not shared.</div>' : '<p id="status" role="status"></p>'}${apkOutdated() ? `<div class="demo">A new Android app (version ${esc(latest.apk)}) is available. <a href="${APK_URL}">Download update</a></div>` : ''}<div id="view"></div></main></div>`;
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go(b.dataset.p));
   VIEWS[page]($('#view'));
 }
@@ -238,7 +253,7 @@ const VIEWS = {
     el.innerHTML = head('Settings') +
     (owner() ? `<div class="card"><h2>Business</h2><p class="mute">${esc(s.business_name)} · ${esc(s.phone)} · ${esc(s.address)} · ${esc(s.currency)}</p>${button('biz','Edit details','alt')}</div>` : '') +
     (!db.demo ? `<div class="card"><h2>Connect your phone or computer</h2><p class="mute">The setup code contains your secret token. Send it only to yourself, and delete the message after use.</p>${button('share','Copy / share code','alt')}</div>` : '') +
-    `<div class="card"><h2>This device</h2><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('change','Disconnect this device','del')}</div></div>`;
+    `<div class="card"><h2>This device</h2><p class="mute">Version ${esc(latest ? latest.version : '-')}${android && android.version ? ' · Android app ' + esc(android.version()) : ''}</p><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('change','Disconnect this device','del')}</div></div>`;
     actions(el, {
       biz: () => form('Business details', field('Business name','business_name',s.business_name,'text','required') + field('Phone','phone',s.phone) + field('Address','address',s.address) + field('Currency sign','currency',s.currency,'text','required'), v => db.update('settings', 1, v)),
       share: () => shareText('Karobar setup code', setupCode(cfg)),
@@ -406,3 +421,5 @@ setInterval(() => { if (!document.hidden && D && !modal.innerHTML) sync(); }, 30
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 start();
+checkVersion();
+setInterval(checkVersion, 3600000);

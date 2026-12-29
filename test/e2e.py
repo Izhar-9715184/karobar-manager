@@ -107,6 +107,12 @@ with sync_playwright() as p:
     pc.context.set_offline(True); offline.add(pc.context); pc.reload(); pc.wait_for_selector("nav")
     check("app opens without internet", pc.locator("#view").count() == 1)
     pc.context.set_offline(False); offline.clear()
+    # ---- update notice ----
+    old = br.new_context(); old.route("https://api.github.com/**", github)
+    old.add_init_script("window.Android = {version: () => '1.0', print(){}, share(){}}")
+    op = old.new_page(); op.goto("http://127.0.0.1:8766/index.html"); connect(op); op.wait_for_selector("nav"); op.wait_for_timeout(800)
+    check("old Android app sees update notice", "Download update" in op.inner_text("main"))
+    check("browser sees no update notice", "Download update" not in pc.inner_text("main"))
     demo = device(390, 844); demo.click("text=Try demo"); demo.wait_for_selector("nav"); check("demo opens", "DEMO MODE" in demo.inner_text("main"))
     phone.click("nav [data-p=dashboard]"); check("no sideways scroll on phone", phone.evaluate("document.documentElement.scrollWidth <= 390"))
 srv.shutdown()
