@@ -1,21 +1,36 @@
 # Karobar Manager
 
 Sales, payments received, customer credit (udhaar), stock, purchases, expenses and profit.
-The computer and Android apps share one Supabase database.
+The computer and Android apps share data kept in your own private GitHub repository.
 
 ## Download
 - **Windows:** [KarobarManagerSetup.exe](https://github.com/Izhar-9715184/karobar-manager/raw/main/docs/download/KarobarManagerSetup.exe)
 - **Android:** [KarobarManager.apk](https://github.com/Izhar-9715184/karobar-manager/raw/main/docs/download/KarobarManager.apk)
 - **Browser:** https://izhar-9715184.github.io/karobar-manager/
 
-Internet is required.
+Works offline: entries are saved on the device and uploaded when the internet returns.
+Internet is needed for the first setup, and the app must be opened once online before it can open offline.
 
 ## Setup (Roman Urdu)
-1. **GitHub Pages (aik dafa):** repo > Settings > Pages > Source: *Deploy from a branch* > Branch `main`, folder `/docs` > Save.
-2. **Supabase:** free project banayen. SQL Editor mein [database/setup.sql](database/setup.sql) paste kar ke Run karein (sirf aik dafa).
-3. Authentication > Sign In / Providers > Email > **Confirm email** OFF.
-4. Software kholen, Project URL aur **publishable / anon** key dalein (**secret key kabhi nahi**), phir *Create account*. Pehla account **owner** banta hai.
-5. Phone: software mein Settings > *Connect another phone or computer* ka code app mein paste karein aur sign in karein.
+Data us bande ke **apne GitHub account** ki **private** repo mein rehta hai jo app istemal kare ga.
+
+1. github.com par **New repository**: naam `karobar-data`, **Private**, *Add README* on. Is ko kabhi Public na karein.
+2. [Naya fine-grained token](https://github.com/settings/personal-access-tokens/new) banayen:
+   - Expiration: *No expiration* (ya lambi muddat)
+   - Repository access: **Only select repositories** > `karobar-data`
+   - Permissions > Repository permissions > **Contents: Read and write**
+3. **Generate token** dabayen aur token copy kar lein (dobara nazar nahi aata).
+4. Computer par app kholein: repository `username/karobar-data`, token paste karein, **Connect**.
+5. Phone: computer par Settings > *Copy / share code*, wo code phone app mein paste karein.
+
+### Offline
+- Internet na ho to bhi entry hoti hai. Upar likha aata hai kitni entries upload hona baqi hain.
+- Offline bill ka number `new` dikhta hai; asli number upload par milta hai.
+- Internet aane par app **khuli ho** to khud upload hota hai. Dono jagah data tab same hota hai jab dono upload/refresh ho chuke hon.
+- Jab tak entries baqi hon, app uninstall na karein aur browser ka data clear na karein, warna wo entries mit jayen gi.
+- Aik hi record dono devices par offline badlein to baad mein upload hone wali tabdeeli rehti hai.
+
+**Token password jaisa hai.** Kisi ko na dein. Phone gum ho jaye to GitHub > Settings > Developer settings se token delete karein.
 
 Windows "protected your PC" dikhaye to *More info > Run anyway* (installer signed nahi hai).
 
@@ -23,11 +38,10 @@ Windows "protected your PC" dikhaye to *More info > Run anyway* (installer signe
 | Change | Folder | Reinstall? |
 |---|---|---|
 | Screens and features | `docs/` | No. Appears on both after a few minutes; reopen the app. |
-| Database | `database/` | Run only the new update SQL, never `setup.sql` again. |
 | Android app itself | `android/` | New APK, signed with the same private key. |
 
-**Never commit** `signing.keystore`, its password, or a Supabase secret key.
+**Never commit** `signing.keystore`, its password, a GitHub token, or any business data.
 
 ## Developers
 `build-apk.sh` builds the APK (`KS_PASS` and `signing.keystore` required).
-`makensis installer/karobar.nsi` builds the Windows installer. `test/run.sh` runs the tests.
+`makensis installer/karobar.nsi` builds the Windows installer. `python3 test/e2e.py` runs the tests.

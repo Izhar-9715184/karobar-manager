@@ -1,86 +1,113 @@
-"""End to end: real Postgres + PostgREST + the real app in a browser."""
-import json, urllib.request, urllib.error
+"""The real app in a browser, against an in-memory stand-in for GitHub's API."""
+import base64, functools, hashlib, http.server, json, os, threading
 from playwright.sync_api import sync_playwright
-BASE = "http://127.0.0.1:8765"
-op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-def api(method, path, body=None, token=None):
-    h = {"Content-Type": "application/json"}
-    if token: h["Authorization"] = "Bearer " + token
-    try:
-        with op.open(urllib.request.Request(BASE + path, json.dumps(body).encode() if body is not None else None, h, method=method)) as r:
-            t = r.read(); return r.status, json.loads(t) if t else None
-    except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"null")
+WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs")
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8766), functools.partial(Quiet, directory=WEB))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+files, state = {}, {"private": True, "conflicts": 0, "clash": 0, "lose": 0}
+offline = set()   # browser contexts that have no internet
+sha = lambda b: hashlib.sha1(b).hexdigest()
+def github(route):
+    r = route.request
+    path = r.url.split("?")[0].split("/repos/me/data", 1)[1]
+    def out(code, body): route.fulfill(status=code, body=json.dumps(body), headers={"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,PUT", "Content-Type": "application/json"})
+    if r.method == "OPTIONS": return out(204, {})
+    if r.headers.get("authorization") != "Bearer good-token": return out(401, {})
+    if path == "": return out(200, {"private": state["private"]})
+    if path.startswith("/git/blobs/"):
+        return out(200, next({"content": base64.b64encode(b).decode()} for b in files.values() if sha(b) == path.rsplit("/", 1)[1]))
+    name = path[len("/contents/"):]
+    if name == "data":
+        return out(200, [{"name": k[5:], "sha": sha(v)} for k, v in files.items()]) if files else out(404, {})
+    if r.method == "PUT":
+        body = json.loads(r.post_data)
+        if state["clash"]: state["clash"] -= 1; state["conflicts"] += 1; return out(409, {})
+        if name in files and body.get("sha") != sha(files[name]): state["conflicts"] += 1; return out(409, {})
+        files[name] = base64.b64decode(body["content"])
+        if state["lose"]: state["lose"] -= 1; return route.abort()   # saved, but the reply never arrives
+        return out(200, {"content": {"sha": sha(files[name])}})
+    return out(200, {"sha": sha(files[name]), "content": base64.b64encode(files[name]).decode()}) if name in files else out(404, {})
 errors = []
 def check(name, ok):
     print(("PASS " if ok else "FAIL ") + name)
     if not ok: errors.append(name)
+def data(name): return json.loads(files["data/" + name])
 with sync_playwright() as p:
     br = p.chromium.launch()
     def device(w, h):
-        pg = br.new_context(viewport={"width": w, "height": h}).new_page()
-        pg.on("pageerror", lambda e: errors.append("JS " + str(e)))
-        pg.on("dialog", lambda d: d.accept())
-        pg.goto(BASE + "/index.html"); return pg
-    def connect(pg, email, name, signup=True):
-        pg.fill("[name=url]", BASE); pg.fill("[name=key]", "test-anon-key"); pg.click("button:has-text('Connect')")
-        pg.fill("[name=name]", name); pg.fill("[name=email]", email); pg.fill("[name=pw]", "secret123")
-        pg.click("text=Create account" if signup else "button[name=in]")
+        c = br.new_context(viewport={"width": w, "height": h}); c.route("https://api.github.com/**", lambda route: route.abort() if c in offline else github(route))
+        pg = c.new_page()
+        pg.on("pageerror", lambda e: errors.append("JS " + str(e))); pg.on("dialog", lambda d: d.accept())
+        pg.goto("http://127.0.0.1:8766/index.html"); return pg
+    def connect(pg, token="good-token"):
+        pg.fill("[name=repo]", "https://github.com/me/data"); pg.fill("[name=token]", token); pg.click("button:has-text('Connect')")
     def nav(pg, key): pg.click(f"nav [data-p={key}]"); pg.wait_for_timeout(500)
     def save(pg): pg.click("#modal button:has-text('Save')"); pg.wait_for_selector("#modal .box", state="detached")
-    pc = device(1280, 800); connect(pc, "owner@x.pk", "Owner"); pc.wait_for_selector("nav")
+    def sale(pg, paid, new=None):
+        pg.click("nav [data-p=sales]"); pg.wait_for_timeout(400); pg.click("text=+ New sale")
+        if new: pg.click("text=+ New customer"); pg.fill("[name=new_name]", new)
+        else: pg.select_option("#modal [name=party_id]", label="علی Store")
+        pg.select_option(".item select", label="Surf 1kg"); pg.fill(".item .q", "10"); pg.fill("[name=paid]", paid); save(pg)
+    pc = device(1280, 800)
+    connect(pc, "bad"); pc.wait_for_timeout(500); check("wrong token refused", pc.locator("[name=token]").count() == 1)
+    state["private"] = False; connect(pc); pc.wait_for_timeout(500); check("public repository refused", pc.locator("[name=token]").count() == 1); state["private"] = True
+    connect(pc); pc.wait_for_selector("nav")
     nav(pc, "products"); pc.click("text=+ Add product")
     for k, v in dict(name="Surf 1kg", unit="bag", opening_stock="100", sale_price="500", cost_price="400", low_stock="10").items(): pc.fill(f"#modal [name={k}]", v)
-    save(pc); pc.wait_for_selector("td:has-text('Surf 1kg')")
-    nav(pc, "sales"); pc.click("text=+ New sale"); pc.click("text=+ New customer")
-    pc.fill("[name=new_name]", "Ali Store"); pc.fill("[name=new_phone]", "03001234567")
-    pc.select_option(".item select", label="Surf 1kg"); pc.fill(".item .q", "10"); pc.fill("[name=paid]", "2000"); save(pc)
-    pc.wait_for_selector("td:has-text('Ali Store')")
-    phone = device(390, 844); connect(phone, "staff@x.pk", "Salesman"); phone.wait_for_selector("text=Waiting for approval")
-    check("new account waits for approval", True)
-    tok = api("POST", "/auth/v1/token", {"email": "staff@x.pk", "password": "secret123"})[1]["access_token"]
-    check("pending user reads nothing", api("GET", "/rest/v1/docs?select=*", token=tok)[1] == [])
-    check("pending user cannot sell", api("POST", "/rest/v1/rpc/save_doc", {"p": {"id": "11111111-1111-1111-1111-111111111111", "kind": "sale", "items": []}}, tok)[0] >= 400)
-    check("anonymous cannot read", api("GET", "/rest/v1/parties?select=*")[0] >= 400)
-    check("anonymous cannot run functions", api("POST", "/rest/v1/rpc/join_business", {"p_name": "x"})[0] >= 400)
-    nav(pc, "settings"); pc.select_option("select[data-user]", "staff"); pc.wait_for_timeout(700)
-    phone.click("text=Check again"); phone.wait_for_selector("nav")
-    check("staff menu hides owner pages", phone.locator("nav [data-p=reports]").count() == 0)
-    check("phone sees the PC's sale: credit 3,000", "Rs 3,000" in phone.inner_text("#view"))
-    phone.click("text=+ Receive payment"); phone.select_option("#modal [name=party_id]", label="Ali Store"); phone.fill("#modal [name=amount]", "1000"); save(phone)
-    nav(pc, "dashboard"); pc.wait_for_timeout(700); t = pc.inner_text("#view")
-    check("PC: sold 5,000", "Rs 5,000" in t); check("PC: received 3,000", "Rs 3,000" in t); check("PC: owes 2,000", "Rs 2,000" in t)
-    check("PC: profit 1,000", "Rs 1,000" in t)
-    nav(pc, "products"); check("stock is 90", "90 bag" in pc.inner_text("#view"))
-    pid = api("GET", "/rest/v1/products?select=id", token=tok)[1][0]["id"]
-    doc = api("GET", "/rest/v1/docs?select=id", token=tok)[1][0]["id"]
-    def rpc(**kw):
-        d = dict(id="22222222-2222-2222-2222-222222222222", kind="sale", date="2026-12-28", discount=0, paid=0, items=[dict(product_id=pid, qty=1, price=500)]); d.update(kw)
-        return api("POST", "/rest/v1/rpc/save_doc", {"p": d}, tok)
-    check("walk-in cannot take credit", rpc()[0] >= 400)
-    check("paid above bill refused", rpc(paid=900)[0] >= 400)
-    check("staff cannot purchase", rpc(kind="purchase", paid=500)[0] >= 400)
-    check("negative quantity refused", rpc(items=[dict(product_id=pid, qty=-1, price=500)], paid=-500)[0] >= 400)
-    api("PATCH", f"/rest/v1/docs?id=eq.{doc}", {"void": True}, tok)
-    check("staff cannot cancel a bill", api("GET", "/rest/v1/docs?select=void", token=tok)[1] == [{"void": False}])
-    check("staff cannot edit totals", api("PATCH", f"/rest/v1/docs?id=eq.{doc}", {"total": 1}, tok)[0] >= 400)
-    check("staff cannot see expenses", api("GET", "/rest/v1/expenses?select=*", token=tok)[1] == [])
-    check("retry does not duplicate", rpc(paid=500)[0] == 200 and rpc(paid=500)[0] == 200 and len(api("GET", "/rest/v1/docs?select=id", token=tok)[1]) == 2)
+    save(pc)
+    phone = device(390, 844)
+    nav(pc, "settings"); pc.context.grant_permissions(["clipboard-read", "clipboard-write"]); pc.click("text=Copy / share code"); pc.wait_for_timeout(300)
+    phone.fill("[name=code]", pc.evaluate("navigator.clipboard.readText()")); phone.click("button:has-text('Connect')"); phone.wait_for_selector("nav")
+    check("phone connects with setup code", True)
+    state["clash"] = 2; sale(pc, "2000", "علی Store"); pc.wait_for_timeout(2500)
+    check("retries after a conflict", state["conflicts"] == 2)
+    phone.click("#view [data-do=reload]"); phone.wait_for_timeout(1000)
+    sale(phone, "1000"); phone.wait_for_timeout(1000); nav(pc, "dashboard"); pc.wait_for_timeout(800); t = pc.inner_text("#view")
+    check("both devices' sales kept", len([n for n in files if n != "data/master.json"]) == 1)
+    month = [n[5:] for n in files if n != "data/master.json"][0]
+    check("bill numbers 1 and 2", [d["number"] for d in data(month)["docs"]] == [1, 2])
+    check("sold 10,000", "Rs 10,000" in t); check("received 3,000", "Rs 3,000" in t); check("credit 7,000", "Rs 7,000" in t)
+    nav(pc, "products"); check("stock 80", "80 bag" in pc.inner_text("#view"))
+    phone.click("nav [data-p=dashboard]"); phone.wait_for_timeout(500); phone.click("text=+ Receive payment"); phone.select_option("#modal [name=party_id]", label="علی Store"); phone.fill("#modal [name=amount]", "7000"); save(phone)
+    nav(pc, "customers"); check("payment from phone clears credit", "Rs 0" in pc.inner_text("#view"))
+    nav(pc, "purchases"); pc.click("text=+ New purchase"); pc.select_option(".item select", label="Surf 1kg"); pc.fill(".item .q", "20"); pc.fill(".item .pr", "410"); save(pc)
+    nav(pc, "products"); t = pc.inner_text("#view"); check("purchase adds stock and updates cost", "100 bag" in t and "Rs 410" in t)
+    nav(pc, "sales"); pc.click("tr.click:has-text('#1')"); pc.click("text=Cancel bill"); pc.wait_for_timeout(900)
+    nav(pc, "products"); check("cancel returns stock", "110 bag" in pc.inner_text("#view"))
     nav(pc, "expenses"); pc.click("text=+ Add expense"); pc.fill("#modal [name=category]", "Rent"); pc.fill("#modal [name=amount]", "300"); save(pc)
-    nav(pc, "purchases"); pc.click("text=+ New purchase"); pc.click("text=+ New supplier"); pc.fill("[name=new_name]", "Surf Factory")
-    pc.select_option(".item select", label="Surf 1kg"); pc.fill(".item .q", "20"); pc.fill("[name=paid]", "0"); save(pc)
-    nav(pc, "products"); check("stock after purchase 109", "109 bag" in pc.inner_text("#view"))
-    nav(pc, "reports"); r = pc.inner_text("#view"); check("report net profit 1,100-300=800", "Rs 800" in r); pc.screenshot(path="reports.png")
-    nav(pc, "sales"); pc.click("tr.click:has-text('Ali Store')"); pc.click("text=Cancel bill"); pc.wait_for_timeout(900)
-    nav(pc, "products"); check("cancel returns stock (119)", "119 bag" in pc.inner_text("#view"))
-    nav(pc, "customers"); check("cancel clears credit, shows advance", "Advance Rs 1,000" in pc.inner_text("#view"))
-    pc.click("tr.click:has-text('Ali Store')"); check("ledger opens", "Balance" in pc.inner_text("#modal")); pc.click("#modal [data-do=x]")
-    nav(pc, "dashboard"); pc.screenshot(path="pc.png")
-    phone.click("nav [data-p=sales]"); phone.click("text=+ New sale"); phone.wait_for_timeout(300); phone.screenshot(path="phone-sale.png")
-    check("hidden new-customer box stays hidden", not phone.locator("#newbox").is_visible())
-    phone.click("#modal >> text=Cancel"); nav(phone, "dashboard"); phone.screenshot(path="phone.png")
-    check("phone has no sideways scroll", phone.evaluate("document.documentElement.scrollWidth <= 390"))
-    # second device joins with the setup code
-    code = (nav(pc, "settings"), pc.input_value("textarea[readonly]"))[1]
-    d3 = device(390, 844); d3.fill("[name=code]", code); d3.click("button:has-text('Connect')"); check("setup code connects", d3.locator("[name=email]").count() == 1)
-    demo = device(390, 844); demo.click("text=Try demo"); demo.wait_for_selector("nav"); check("demo opens", "DEMO MODE" in demo.inner_text("#view, main"))
-print("\nFAILED:" if errors else "\nALL PASSED", errors if errors else "")
+    nav(pc, "reports"); check("profit 1,000 - 300", "Rs 700" in pc.inner_text("#view"))
+    pc.reload(); pc.wait_for_selector("nav"); nav(pc, "customers"); check("data survives reload, Urdu names intact", "علی Store" in pc.inner_text("#view"))
+    # ---- offline ----
+    def wait_sync(pg): pg.click("#view [data-do=reload]"); pg.wait_for_timeout(1500)
+    offline.update({pc.context, phone.context})
+    before = dict(files)
+    sale(pc, "0", "Offline Shop")
+    check("offline sale saved on device", "Offline Shop" in pc.inner_text("#view") and "#new" in pc.inner_text("#view"))
+    pc.wait_for_timeout(500); check("status shows waiting entries", "Offline. 2 entries waiting" in pc.inner_text("#status"))
+    sale(phone, "5000")
+    check("nothing uploaded while offline", files == before)
+    pc.reload(); pc.wait_for_selector("nav"); nav(pc, "sales")
+    check("offline entries survive restart", "Offline Shop" in pc.inner_text("#view"))
+    offline.clear()
+    wait_sync(pc); wait_sync(phone); wait_sync(pc)
+    docs = data(month)["docs"]
+    check("both offline sales uploaded once", len(docs) == 5 and sorted(d["number"] for d in docs) == [1, 2, 3, 4, 5])
+    nav(pc, "customers"); nav(phone, "customers")
+    a, b = pc.inner_text("#view table"), phone.inner_text("#view table")
+    check("both devices show the same data", a == b and "Offline Shop" in a)
+    check("status says saved", "All entries are saved online" in pc.inner_text("#status"))
+    state["lose"] = 1
+    sale(pc, "0", "Weak Signal Shop"); pc.wait_for_timeout(1500); wait_sync(pc)
+    names = [x["name"] for x in data("master.json")["parties"]]
+    check("lost reply does not duplicate", names.count("Weak Signal Shop") == 1 and len(data(month)["docs"]) == 6)
+    # app itself opens with no network at all
+    pc.wait_for_function("navigator.serviceWorker.controller !== null"); pc.reload(); pc.wait_for_selector("nav")
+    pc.context.set_offline(True); offline.add(pc.context); pc.reload(); pc.wait_for_selector("nav")
+    check("app opens without internet", pc.locator("#view").count() == 1)
+    pc.context.set_offline(False); offline.clear()
+    demo = device(390, 844); demo.click("text=Try demo"); demo.wait_for_selector("nav"); check("demo opens", "DEMO MODE" in demo.inner_text("main"))
+    phone.click("nav [data-p=dashboard]"); check("no sideways scroll on phone", phone.evaluate("document.documentElement.scrollWidth <= 390"))
+srv.shutdown()
+print("FAILED: %s" % errors if errors else "ALL PASSED")

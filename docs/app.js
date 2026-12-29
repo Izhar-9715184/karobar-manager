@@ -15,76 +15,70 @@ function close(){ modal.innerHTML = ''; document.body.classList.remove('printing
 function open(html){ modal.innerHTML = `<div class="box">${html}</div>`; document.body.classList.add('printing'); return modal.firstChild; }
 window.appBack = () => { if (modal.innerHTML){ close(); return true; } if (D && D.role && page !== 'dashboard'){ go('dashboard'); return true; } return false; };
 
-/* ---------- start, setup, sign in ---------- */
-function setupCode(c){ return btoa(JSON.stringify([c.url, c.key])); }
+/* ---------- start and setup ---------- */
+function setupCode(c){ return btoa(JSON.stringify([c.repo, c.token])); }
 function start(){
   const cfg = store.get('kb_config');
-  if (!cfg) return setupScreen();
-  db = cfg.demo ? demoDB() : cloudDB(cfg);
-  if (!db.signedIn()) return loginScreen();
-  refresh();
+  if (!cfg || !(cfg.demo || cfg.repo)) return setupScreen();
+  db = cfg.demo ? demoDB() : githubDB(cfg);
+  db.onQueued = () => setTimeout(sync, 0);
+  refresh().then(sync);
 }
 function setupScreen(){
-  app.innerHTML = `<div class="auth"><div class="card"><h1>Karobar Manager</h1><p>Connect this device to your business database.</p>
+  app.innerHTML = `<div class="auth"><div class="card"><h1>Karobar Manager</h1><p>Connect this device to your private data repository on GitHub.</p>
   <form id="f"><label>Setup code (from another connected device)<textarea name="code" rows="3"></textarea></label>
-  <p class="mute">Or enter the details from Supabase (first time only):</p>
-  <label>Project URL<input name="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
-  <label>Anon / publishable key<input name="key" autocomplete="off"></label>
+  <p class="mute">Or, the first time:</p>
+  <label>Data repository (username/name)<input name="repo" placeholder="username/karobar-data" autocomplete="off" autocapitalize="off"></label>
+  <label>GitHub token<input name="token" type="password" autocomplete="off"></label>
   <button class="btn">Connect</button></form></div>
   <button class="btn alt" id="demo">Try demo (saved on this device only)</button></div>`;
-  $('#f').onsubmit = e => {
+  $('#f').onsubmit = async e => {
     e.preventDefault();
-    const f = e.target; let url = f.url.value.trim(), key = f.key.value.trim();
+    const f = e.target; let repo = f.repo.value.trim(), token = f.token.value.trim();
     if (f.code.value.trim()){
-      try { [url, key] = JSON.parse(atob(f.code.value.trim())); } catch(x){ return toast('This setup code is not valid.'); }
+      try { [repo, token] = JSON.parse(atob(f.code.value.trim())); } catch(x){ return toast('This setup code is not valid.'); }
     }
-    if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)/.test(url) || !key) return toast('Enter a setup code, or the URL and key.');
-    if (key.startsWith('sb_secret_') || /"role":"service_role"/.test(safeAtob(key.split('.')[1]))) return toast('That is the SECRET key. Use the anon / publishable key.');
-    store.set('kb_config', {url, key}); store.del('kb_session'); start();
+    repo = String(repo).replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, '');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) return toast('Enter a setup code, or the repository and token.');
+    const test = githubDB({repo, token});
+    f.querySelector('button').disabled = true;
+    try { await test.connect(); store.set('kb_config', {repo, token}); start(); }
+    catch(x){ toast(x.network ? 'Internet is needed to connect the first time.' : x.message); f.querySelector('button').disabled = false; }
   };
   $('#demo').onclick = () => { store.set('kb_config', {demo:true}); start(); };
 }
-function safeAtob(s){ try { return atob((s||'').replace(/-/g,'+').replace(/_/g,'/')); } catch(e){ return ''; } }
-function disconnect(){ db.signOut(); store.del('kb_config'); D = null; close(); setupScreen(); }
-
-function loginScreen(){
-  app.innerHTML = `<div class="auth"><div class="card"><h1>Sign in</h1><form id="f">
-  <label>Your name (new account only)<input name="name"></label>
-  <label>Email<input name="email" type="email" required></label>
-  <label>Password (6+ characters)<input name="pw" type="password" minlength="6" required></label>
-  <div class="row"><button class="btn" name="in">Sign in</button><button class="btn alt" name="up">Create account</button></div>
-  </form></div><button class="btn alt" id="chg">Change database</button></div>`;
-  $('#chg').onclick = disconnect;
-  $('#f').onsubmit = async e => {
-    e.preventDefault(); const f = e.target;
-    try {
-      if (e.submitter && e.submitter.name === 'up'){ store.set('kb_name', f.name.value.trim()); await db.signUp(f.email.value.trim(), f.pw.value); }
-      else await db.signIn(f.email.value.trim(), f.pw.value);
-      await refresh();
-    } catch(x){ toast(x.message); }
-  };
+function disconnect(){ store.del('kb_config'); D = null; db = null; close(); setupScreen(); }
+let shown = '';
+function status(){
+  const el = $('#status');
+  if (!el || !db || db.demo) return;
+  const n = db.pending(), wait = n ? `${n} ${n === 1 ? 'entry' : 'entries'} waiting to upload` : '';
+  const text = db.error ? `Upload problem: ${db.error} ${wait}` : db.offline ? `Offline. ${wait || 'Showing data saved on this device.'}` : wait || 'All entries are saved online';
+  el.textContent = text;
+  el.className = db.error || db.offline || n ? 'demo' : 'mute';
+}
+// Upload waiting entries and fetch changes from the other device.
+async function sync(){
+  const current = db;
+  if (!current || !current.sync) return;
+  status();
+  const changed = await current.sync();
+  if (current !== db) return;
+  // Do not redraw while the user is typing in the page.
+  if (changed && D && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) await refresh(); else status();
 }
 
 async function refresh(){
   if (!D) app.innerHTML = '<div class="auth">Loading…</div>';
-  try {
-    const d = await db.load(store.get('kb_name'));
-    if (d.role !== 'owner' && d.role !== 'staff'){
-      D = null;
-      app.innerHTML = `<div class="auth card"><h2>${d.role === 'blocked' ? 'Access blocked' : 'Waiting for approval'}</h2>
-      <p>Ask the owner to approve your account in Settings.</p><button class="btn" id="again">Check again</button> <button class="btn alt" id="out">Sign out</button></div>`;
-      $('#again').onclick = refresh; $('#out').onclick = () => { db.signOut(); loginScreen(); };
-      return;
-    }
-    prepare(d); render();
-  } catch(x){
-    if (!db.signedIn()){ D = null; loginScreen(); }
-    else if (!D){
+  try { prepare(await db.load()); render(); }
+  catch(x){
+    if (!D){
       app.innerHTML = `<div class="auth card"><p>${esc(x.message)}</p><button class="btn" id="again">Try again</button> <button class="btn alt" id="chg">Change database</button></div>`;
       $('#again').onclick = refresh; $('#chg').onclick = disconnect;
     }
     toast(x.message);
   }
+  status();
 }
 
 /* ---------- calculations ---------- */
@@ -160,11 +154,11 @@ async function voidIt(t, id, what){
 /* ---------- pages ---------- */
 const PAGES = {dashboard:'Home', sales:'Sales', customers:'Customers', products:'Stock', purchases:'Purchases', suppliers:'Suppliers', expenses:'Expenses', reports:'Reports', settings:'Settings'};
 const OWNER_ONLY = ['purchases','suppliers','expenses','reports'];
-function go(p){ page = p; query = ''; render(); window.scrollTo(0,0); refresh(); }
+function go(p){ page = p; query = ''; render(); window.scrollTo(0,0); status(); sync(); }
 function render(){
   const keys = Object.keys(PAGES).filter(k => owner() || !OWNER_ONLY.includes(k));
   app.innerHTML = `<div class="shell"><nav><b>${esc(D.settings.business_name)}</b>${keys.map(k => `<button data-p="${k}" class="${k===page?'on':''}">${PAGES[k]}</button>`).join('')}</nav>
-  <main>${db.demo ? '<div class="demo">DEMO MODE: data stays on this device only and is not shared.</div>' : ''}<div id="view"></div></main></div>`;
+  <main>${db.demo ? '<div class="demo">DEMO MODE: data stays on this device only and is not shared.</div>' : '<p id="status" role="status"></p>'}<div id="view"></div></main></div>`;
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go(b.dataset.p));
   VIEWS[page]($('#view'));
 }
@@ -173,7 +167,7 @@ function head(title, ...buttons){
 }
 const button = (act, label, cls='') => `<button class="btn ${cls}" data-do="${act}">${label}</button>`;
 function actions(el, map){
-  map.reload = refresh;
+  map.reload = async () => { await sync(); await refresh(); };
   el.querySelectorAll('[data-do]').forEach(b => b.onclick = () => map[b.dataset.do]());
 }
 function clicks(el, fn){ el.querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => fn(r.dataset.id)); }
@@ -243,17 +237,13 @@ const VIEWS = {
     const s = D.settings, cfg = store.get('kb_config');
     el.innerHTML = head('Settings') +
     (owner() ? `<div class="card"><h2>Business</h2><p class="mute">${esc(s.business_name)} · ${esc(s.phone)} · ${esc(s.address)} · ${esc(s.currency)}</p>${button('biz','Edit details','alt')}</div>` : '') +
-    (owner() && !db.demo ? `<div class="card"><h2>Users</h2>${table(['User','Role',''], D.members.map(m => `<tr>${td(esc(m.name||m.email)+`<div class="mute">${esc(m.email)}</div>`)}${td(m.role)}${td(m.role==='owner'?'':`<select data-user="${m.user_id}">${['pending','staff','blocked'].map(r => `<option ${r===m.role?'selected':''}>${r}</option>`).join('')}</select>`)}</tr>`))}
-      <p class="mute">Staff can add sales, customers and received payments. They cannot cancel bills or open purchases, expenses and reports.</p></div>
-      <div class="card"><h2>Connect another phone or computer</h2><p class="mute">Paste this code on the new device's first screen.</p><textarea readonly rows="3">${setupCode(cfg)}</textarea><div class="row">${button('share','Copy / share code','alt')}</div></div>` : '') +
-    `<div class="card"><h2>This device</h2><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('out','Sign out','alt') + button('change','Change database','del')}</div></div>`;
-    el.querySelectorAll('[data-user]').forEach(x => x.onchange = async () => { try { await db.setRole(x.dataset.user, x.value); toast('Saved'); } catch(e){ toast(e.message); } refresh(); });
+    (!db.demo ? `<div class="card"><h2>Connect your phone or computer</h2><p class="mute">The setup code contains your secret token. Send it only to yourself, and delete the message after use.</p>${button('share','Copy / share code','alt')}</div>` : '') +
+    `<div class="card"><h2>This device</h2><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('change','Disconnect this device','del')}</div></div>`;
     actions(el, {
       biz: () => form('Business details', field('Business name','business_name',s.business_name,'text','required') + field('Phone','phone',s.phone) + field('Address','address',s.address) + field('Currency sign','currency',s.currency,'text','required'), v => db.update('settings', 1, v)),
       share: () => shareText('Karobar setup code', setupCode(cfg)),
       backup: () => exportFile(`backup-${today()}.json`, JSON.stringify(Object.fromEntries(['products','parties','docs','payments','expenses'].map(k => [k, D[k]]).concat([['settings', D.settings]])), null, 1)),
-      out: () => { db.signOut(); D = null; loginScreen(); },
-      change: () => { if (db.demo || confirm('Disconnect this device?')) disconnect(); }
+      change: () => { if (db.demo || confirm(db.pending() ? `${db.pending()} entries are NOT uploaded yet. They stay only on this device until you connect to the same repository again. Disconnect?` : 'Disconnect this device?')) disconnect(); }
     });
   }
 };
@@ -410,5 +400,9 @@ function exportFile(name, text){
   a.href = URL.createObjectURL(new Blob([(name.endsWith('.csv') ? '\ufeff' : '') + text], {type:'text/plain'}));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && D && !modal.innerHTML) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D) sync(); });
+window.addEventListener('online', () => sync());
+setInterval(() => { if (!document.hidden && D && !modal.innerHTML) sync(); }, 30000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 start();
