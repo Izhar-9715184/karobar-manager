@@ -30,7 +30,10 @@ jobs:
           "release/win-unpacked/Karobar Manager.exe" --smoke-test
           echo "unpacked program OK"
           ./release/KarobarManagerSetup.exe //S
-          "$LOCALAPPDATA/Programs/karobar-manager/Karobar Manager.exe" --smoke-test
+          exe=$(find "$(cygpath "$LOCALAPPDATA")/Programs" -name "Karobar Manager.exe" | head -1)
+          echo "installed at: $exe"
+          test -n "$exe"
+          "$exe" --smoke-test
           echo "installed program OK"
       - uses: actions/upload-artifact@v4
         with:
