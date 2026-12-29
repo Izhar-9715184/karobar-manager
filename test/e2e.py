@@ -110,6 +110,7 @@ with sync_playwright() as p:
     # ---- update notice ----
     old = br.new_context(); old.route("https://api.github.com/**", github)
     old.add_init_script("window.Android = {version: () => '1.0', print(){}, share(){}}")
+    old.route("https://izhar-9715184.github.io/karobar-manager/version.json", lambda r: r.fulfill(body=open(os.path.join(WEB, "version.json")).read(), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))
     op = old.new_page(); op.goto("http://127.0.0.1:8766/index.html"); connect(op); op.wait_for_selector("nav"); op.wait_for_timeout(800)
     check("old Android app sees update notice", "Download update" in op.inner_text("main"))
     check("browser sees no update notice", "Download update" not in pc.inner_text("main"))

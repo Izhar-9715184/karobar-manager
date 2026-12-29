@@ -9,6 +9,8 @@ const money = v => `${D.settings.currency} ${r2(v).toLocaleString('en-PK', {maxi
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
 const owner = () => D.role === 'owner';
 const android = window.Android;
+// In the Windows program, use its native yes/no box.
+if (window.desktop) window.confirm = m => window.desktop.confirm(m);
 
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
 function close(){ modal.innerHTML = ''; document.body.classList.remove('printing'); }
@@ -89,7 +91,7 @@ const APK_URL = 'https://github.com/Izhar-9715184/karobar-manager/releases/lates
 const apkOutdated = () => !!(android && latest && newer(latest.apk, android.version ? android.version() : '1.1'));
 async function checkVersion(){
   try {
-    const v = await (await fetch('version.json', {cache:'no-store'})).json();
+    const v = await (await fetch(android ? 'https://izhar-9715184.github.io/karobar-manager/version.json' : 'version.json', {cache:'no-store'})).json();
     const changed = JSON.stringify(v) !== JSON.stringify(latest);
     latest = v; store.set('kb_version', v);
     if (changed && D && !modal.innerHTML) render(), status();
@@ -253,7 +255,7 @@ const VIEWS = {
     el.innerHTML = head('Settings') +
     (owner() ? `<div class="card"><h2>Business</h2><p class="mute">${esc(s.business_name)} · ${esc(s.phone)} · ${esc(s.address)} · ${esc(s.currency)}</p>${button('biz','Edit details','alt')}</div>` : '') +
     (!db.demo ? `<div class="card"><h2>Connect your phone or computer</h2><p class="mute">The setup code contains your secret token. Send it only to yourself, and delete the message after use.</p>${button('share','Copy / share code','alt')}</div>` : '') +
-    `<div class="card"><h2>This device</h2><p class="mute">Version ${esc(latest ? latest.version : '-')}${android && android.version ? ' · Android app ' + esc(android.version()) : ''}</p><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('change','Disconnect this device','del')}</div></div>`;
+    `<div class="card"><h2>This device</h2><p class="mute">Version ${esc(android && android.version ? android.version() : latest ? latest.version : '-')}</p><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('change','Disconnect this device','del')}</div></div>`;
     actions(el, {
       biz: () => form('Business details', field('Business name','business_name',s.business_name,'text','required') + field('Phone','phone',s.phone) + field('Address','address',s.address) + field('Currency sign','currency',s.currency,'text','required'), v => db.update('settings', 1, v)),
       share: () => shareText('Karobar setup code', setupCode(cfg)),
@@ -418,7 +420,7 @@ function exportFile(name, text){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D) sync(); });
 window.addEventListener('online', () => sync());
 setInterval(() => { if (!document.hidden && D && !modal.innerHTML) sync(); }, 30000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !android && !window.desktop) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 start();
 checkVersion();

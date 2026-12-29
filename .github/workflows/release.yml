@@ -2,20 +2,80 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [docs/version.json, .github/workflows/release.yml]
+    paths: [docs/version.json, desktop/**, docs/download/**, test/apk_smoke.py, .github/workflows/release.yml]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  release:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build the Windows program
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run dist
+          ls -lh release
+      - name: Test the built program on Windows
+        working-directory: desktop
+        timeout-minutes: 6
+        run: |
+          "release/win-unpacked/Karobar Manager.exe" --smoke-test
+          echo "unpacked program OK"
+          ./release/KarobarManagerSetup.exe //S
+          "$LOCALAPPDATA/Programs/karobar-manager/Karobar Manager.exe" --smoke-test
+          echo "installed program OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.blockmap
+            desktop/release/latest.yml
+
+  android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install and open the APK on an emulator with no internet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: python3 test/apk_smoke.py docs/download/KarobarManager.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-screens
+          path: screen*.png
+          if-no-files-found: ignore
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: desktop/release
       - name: Publish a release for the version in docs/version.json
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="v$(jq -er .version docs/version.json)"
+          v="v$(jq -er .version docs/version.json | tr -d '\r')"
           if gh release view "$v" >/dev/null 2>&1; then echo "$v already released"; exit 0; fi
-          gh release create "$v" docs/download/KarobarManager.apk docs/download/KarobarManagerSetup.exe \
-            --target "$GITHUB_SHA" --title "Karobar Manager ${v#v}" --notes-file RELEASE_NOTES.md
+          cd desktop/release
+          gh release create "$v" KarobarManagerSetup.exe KarobarManagerSetup.exe.blockmap latest.yml KarobarManagerPortable.exe ../../docs/download/KarobarManager.apk \
+            --target "$GITHUB_SHA" --title "Karobar Manager ${v#v}" --notes-file ../../RELEASE_NOTES.md

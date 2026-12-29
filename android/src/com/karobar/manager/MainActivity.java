@@ -11,15 +11,19 @@ import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 
-/** Shows the app from GitHub Pages, so updates arrive without reinstalling. Other sites open outside. */
+/** The Karobar Manager Android app. Internet is used only to sync data. */
 public class MainActivity extends Activity {
-    private static final String HOME = "https://izhar-9715184.github.io/karobar-manager/";
+    // A private address answered only by the APK. It keeps the same origin as version 1.2, so saved
+    // settings and waiting entries survive the upgrade, and it is outside the old web cache.
+    private static final String HOME = "https://izhar-9715184.github.io/karobar-app-local/";
     private WebView web;
 
     @Override
@@ -36,20 +40,27 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());  // needed for confirm() boxes
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new WebViewClient() {
+            // Screens come from inside the APK. Nothing is downloaded to show them.
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String url = r.getUrl().toString();
+                if (!url.startsWith(HOME)) return null;
+                String path = r.getUrl().getLastPathSegment();
+                String type = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css"
+                        : path.endsWith(".json") ? "application/json" : "text/html";
+                try {
+                    return new WebResourceResponse(type, "UTF-8", getAssets().open(path));
+                } catch (IOException e) {
+                    return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+                }
+            }
+
             @SuppressWarnings("deprecation")
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith(HOME)) return false;
                 open(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));  // WhatsApp links etc.
                 return true;
-            }
-
-            @Override
-            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (!r.isForMainFrame()) return;
-                String page = "<meta name='viewport' content='width=device-width'><body style='font-family:sans-serif;text-align:center;padding:40px'>"
-                        + "<h2>No connection</h2><p>Check your internet and try again.</p><a href='" + HOME + "index.html'>Try again</a></body>";
-                v.loadDataWithBaseURL(HOME, page, "text/html", "UTF-8", null);
             }
         });
         web.loadUrl(HOME + "index.html");

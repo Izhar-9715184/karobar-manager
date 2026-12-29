@@ -1,0 +1,31 @@
+{
+  "name": "karobar-manager",
+  "productName": "Karobar Manager",
+  "version": "2.0.0",
+  "description": "Sales, payments, credit and stock software",
+  "author": "Karobar Manager",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node copy-app.js",
+    "start": "npm run prepare-app && electron .",
+    "dist": "npm run prepare-app && electron-builder --win --x64 --publish never"
+  },
+  "dependencies": { "electron-updater": "6.8.11" },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "com.karobar.manager.desktop",
+    "files": ["main.js", "preload.js", "app/**"],
+    "directories": { "output": "release" },
+    "publish": [{ "provider": "github", "owner": "Izhar-9715184", "repo": "karobar-manager" }],
+    "win": { "icon": "build/icon.ico", "target": ["nsis", "portable"] },
+    "nsis": {
+      "artifactName": "KarobarManagerSetup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always"
+    },
+    "portable": { "artifactName": "KarobarManagerPortable.exe" }
+  }
+}

@@ -5,3 +5,6 @@ signing-password.txt
 /KarobarManager.apk
 test/*.png
 __pycache__/
+desktop/node_modules/
+desktop/app/
+desktop/release/

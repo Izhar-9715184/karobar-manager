@@ -5,12 +5,10 @@ The computer and Android apps share data kept in your own private GitHub reposit
 
 ## Download
 All versions: [Releases](https://github.com/Izhar-9715184/karobar-manager/releases)
-- **Windows:** [KarobarManagerSetup.exe](https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManagerSetup.exe)
+- **Windows software:** [KarobarManagerSetup.exe](https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManagerSetup.exe) (updates itself) or [KarobarManagerPortable.exe](https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManagerPortable.exe) (no install)
 - **Android:** [KarobarManager.apk](https://github.com/Izhar-9715184/karobar-manager/releases/latest/download/KarobarManager.apk)
-- **Browser:** https://izhar-9715184.github.io/karobar-manager/
 
-Works offline: entries are saved on the device and uploaded when the internet returns.
-Internet is needed for the first setup, and the app must be opened once online before it can open offline.
+Both work offline and upload entries when the internet returns.
 
 ## Setup (Roman Urdu)
 Data us bande ke **apne GitHub account** ki **private** repo mein rehta hai jo app istemal kare ga.
@@ -38,16 +36,16 @@ Windows "protected your PC" dikhaye to *More info > Run anyway* (installer signe
 ## Updating
 | Change | Folder | Reinstall? |
 |---|---|---|
-| Screens and features | `docs/` | No. Appears on both after a few minutes; reopen the app. |
+| Screens and features | `docs/` | Windows: the installed program updates itself. Phone: install the new APK (the app shows a notice). |
 | Android app itself | `android/` | New APK, signed with the same private key. |
 
 **Never commit** `signing.keystore`, its password, a GitHub token, or any business data.
 
 ### Publishing a new version
 1. If the Android app changed, build the APK and copy it to `docs/download/`.
-2. Raise `version` in `docs/version.json` (raise `apk` too only for a new APK).
+2. Raise `version` in `desktop/package.json` and `docs/version.json` (raise `apk` too only for a new APK).
 3. Describe the change in `RELEASE_NOTES.md` and push to `main`. GitHub creates the release.
 
 ## Developers
 `build-apk.sh` builds the APK (`KS_PASS` and `signing.keystore` required).
-`makensis installer/karobar.nsi` builds the Windows installer. `python3 test/e2e.py` runs the tests.
+The Windows program is in `desktop/`; GitHub Actions builds and tests it for each new version (also raise `version` in `desktop/package.json`). `python3 test/e2e.py` runs the tests.
