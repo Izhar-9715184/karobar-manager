@@ -2,6 +2,6 @@ build/
 *.keystore
 signing-password.txt
 *.idsig
-KarobarManager.apk
+/KarobarManager.apk
 test/*.png
 __pycache__/
