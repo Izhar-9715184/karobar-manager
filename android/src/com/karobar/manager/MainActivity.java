@@ -25,6 +25,15 @@ public class MainActivity extends Activity {
     // settings and waiting entries survive the upgrade, and it is outside the old web cache.
     private static final String HOME = "https://izhar-9715184.github.io/karobar-app-local/";
     private WebView web;
+    private static final int PICK = 1;
+    private ValueCallback<Uri[]> picker;
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != PICK || picker == null) return;
+        picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        picker = null;
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,9 +44,22 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        s.setAllowContentAccess(true);   // lets the chosen logo picture be read
         s.setSupportMultipleWindows(false);
-        web.setWebChromeClient(new WebChromeClient());  // needed for confirm() boxes
+        web.setWebChromeClient(new WebChromeClient() {   // confirm() boxes and picking the logo picture
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (picker != null) picker.onReceiveValue(null);
+                picker = callback;
+                try {
+                    startActivityForResult(params.createIntent(), PICK);
+                } catch (Exception e) {
+                    picker = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new WebViewClient() {
             // Screens come from inside the APK. Nothing is downloaded to show them.
@@ -100,7 +122,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                    pm.print("Karobar", web.createPrintDocumentAdapter("Karobar"), new PrintAttributes.Builder().build());
+                    pm.print("Karobar", web.createPrintDocumentAdapter("Karobar"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
                 }
             });
         }

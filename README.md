@@ -1,6 +1,6 @@
 # Karobar Manager
 
-Sales, payments received, customer credit (udhaar), stock, purchases, expenses and profit.
+Sales, payments received, customer credit (udhaar), stock, A4 bills and profit.
 The computer and Android apps share data kept in your own private GitHub repository.
 
 ## Download

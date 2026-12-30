@@ -32,18 +32,42 @@ app.whenReady().then(() => {
   win.webContents.setWindowOpenHandler(({url}) => { external(url); return {action: 'deny'}; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://karobar/')){ e.preventDefault(); external(url); } });
   ipcMain.on('confirm', (e, message) => {
+    if (smoke){ e.returnValue = true; return; }
     e.returnValue = dialog.showMessageBoxSync(win, {type: 'question', buttons: ['OK', 'Cancel'], defaultId: 0, cancelId: 1, message}) === 0;
     win.webContents.focus();
   });
+  ipcMain.handle('save-pdf', async (e, name) => {
+    const data = await pdf();
+    const {canceled, filePath} = await dialog.showSaveDialog(win, {defaultPath: path.join(app.getPath('documents'), path.basename(name)), filters: [{name: 'PDF', extensions: ['pdf']}]});
+    if (canceled || !filePath) return false;
+    fs.writeFileSync(filePath, data);
+    shell.openPath(filePath);
+    return true;
+  });
+  const installed = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
+  let updater = null;
+  if (installed){   // the installed program updates itself from GitHub Releases
+    updater = require('electron-updater').autoUpdater;
+    const tell = info => { if (!win.isDestroyed()) win.webContents.send('update', info); };
+    updater.on('update-available', () => tell({state: 'downloading', percent: 0}));
+    updater.on('download-progress', p => tell({state: 'downloading', percent: Math.round(p.percent)}));
+    updater.on('update-downloaded', i => tell({state: 'ready', version: i.version}));
+    updater.on('update-not-available', () => tell({state: 'none'}));
+    updater.on('error', () => tell({state: 'error'}));
+  }
+  const check = () => updater.checkForUpdates().catch(() => {});   // failures arrive as 'error'
+  ipcMain.handle('check-update', () => {
+    if (process.env.PORTABLE_EXECUTABLE_DIR) return 'portable';
+    if (!updater) return 'development';
+    check(); return 'installed';
+  });
+  ipcMain.on('install-update', () => { if (updater) updater.quitAndInstall(); });
   win.loadURL(HOME);
   if (smoke) return smokeTest();
-  if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR){   // the installed program updates itself from GitHub Releases
-    const {autoUpdater} = require('electron-updater');
-    autoUpdater.on('error', () => {});   // offline: try again next time
-    const check = () => autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-    check(); setInterval(check, 4 * 3600 * 1000);
-  }
+  if (updater){ check(); setInterval(check, 4 * 3600 * 1000); }
 });
+
+const pdf = () => win.webContents.printToPDF({pageSize: 'A4', printBackground: true, preferCSSPageSize: true});
 
 // Used by the build: open the real program, add a product in demo mode, and report success or failure.
 function smokeTest(){
@@ -62,9 +86,21 @@ function smokeTest(){
         for (const [k, v] of Object.entries({name: 'Smoke Surf', sale_price: '500', cost_price: '400'})) f.elements[k].value = v;
         f.requestSubmit();
         await until(() => document.querySelector('#view').innerText.includes('Smoke Surf'));
-        return typeof window.desktop.confirm;
+        document.querySelector('nav [data-p=sales]').click();
+        document.querySelector('[data-do=add]').click();
+        const sel = document.querySelector('.item select'); sel.selectedIndex = 1; sel.dispatchEvent(new Event('change'));
+        document.querySelector('#modal form').requestSubmit();
+        await wait(300);
+        if (document.querySelector('#modal form')) document.querySelector('#modal form').requestSubmit();
+        await until(() => document.querySelector('#view tr[data-id]'));
+        document.querySelector('#view tr[data-id]').click();
+        await until(() => document.querySelector('.sheet'));
+        return typeof window.desktop.savePDF;
       })()`);
-      console.log('SMOKE OK', result); app.exit(result === 'function' ? 0 : 1);
+      const sheet = await pdf();   // the A4 bill, exactly as it would be saved
+      const pages = (sheet.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+      if (process.env.SMOKE_PDF) fs.writeFileSync(process.env.SMOKE_PDF, sheet);
+      console.log('SMOKE OK', result, 'bill pages:', pages); app.exit(result === 'function' && pages === 1 ? 0 : 1);
     } catch (e){ console.error('SMOKE FAILED', e.message); app.exit(1); }
   });
 }
