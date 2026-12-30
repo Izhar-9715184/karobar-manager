@@ -1,4 +1,4 @@
-"""Installs the APK on a running emulator, cuts the internet, opens the app and starts demo mode."""
+"""Installs the APK on a running emulator, cuts the internet, and opens the app."""
 import re, subprocess, sys, time
 def adb(*a, **k): return subprocess.run(["adb", *a], capture_output=True, timeout=120, **k).stdout
 def screen():
@@ -22,6 +22,4 @@ def tap(xml, text):
 print(adb("install", "-r", sys.argv[1]).decode())
 adb("shell", "svc", "wifi", "disable"); adb("shell", "svc", "data", "disable")
 adb("shell", "am", "start", "-W", "-n", "com.karobar.manager/.MainActivity")
-xml = wait_for("Try demo", "screen1.png"); print("PASS app opens without internet")
-tap(xml, "Try demo")
-wait_for("DEMO MODE", "screen2.png"); print("PASS demo mode works")
+wait_for("Code from computer software", "screen1.png"); print("PASS app opens without internet")

@@ -26,28 +26,32 @@ function start(){
   db.onQueued = () => setTimeout(sync, 0);
   refresh().then(sync);
 }
+// The phone connects with the code made on the computer. The computer only needs the GitHub key.
 function setupScreen(){
-  app.innerHTML = `<div class="auth"><div class="card"><h1>Karobar Manager</h1><p>Connect this device to your private data repository on GitHub.</p>
-  <form id="f"><label>Setup code (from another connected device)<textarea name="code" rows="3"></textarea></label>
-  <p class="mute">Or, the first time:</p>
-  <label>Data repository (username/name)<input name="repo" placeholder="username/karobar-data" autocomplete="off" autocapitalize="off"></label>
-  <label>GitHub token<input name="token" type="password" autocomplete="off"></label>
+  const phone = !!android;
+  app.innerHTML = `<div class="auth"><div class="card"><h1>Karobar Manager</h1><form id="f">
+  ${phone ? '<label>Code from computer software<textarea name="code" rows="4" autocapitalize="off" spellcheck="false" required></textarea></label>'
+    : '<label>GitHub key<input name="token" type="password" autocomplete="off" required></label>'}
   <button class="btn">Connect</button></form></div>
-  <button class="btn alt" id="demo">Try demo (saved on this device only)</button></div>`;
+  ${phone ? '' : '<button class="btn alt" id="demo">Try demo</button>'}</div>`;
   $('#f').onsubmit = async e => {
     e.preventDefault();
-    const f = e.target; let repo = f.repo.value.trim(), token = f.token.value.trim();
-    if (f.code.value.trim()){
-      try { [repo, token] = JSON.parse(atob(f.code.value.trim())); } catch(x){ return toast('This setup code is not valid.'); }
-    }
-    repo = String(repo).replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, '');
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) return toast('Enter a setup code, or the repository and token.');
-    const test = githubDB({repo, token});
-    f.querySelector('button').disabled = true;
-    try { await test.connect(); store.set('kb_config', {repo, token}); start(); }
-    catch(x){ toast(x.network ? 'Internet is needed to connect the first time.' : x.message); f.querySelector('button').disabled = false; }
+    const f = e.target, btn = f.querySelector('button');
+    btn.disabled = true;
+    try {
+      let repo, token;
+      if (phone){
+        try { [repo, token] = JSON.parse(atob(f.code.value.trim())); } catch(x){ throw new Error('This code is not correct. Copy it again from the computer.'); }
+        if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) throw new Error('This code is not correct. Copy it again from the computer.');
+      } else {
+        token = f.token.value.trim();
+        repo = await findRepo(token);
+      }
+      await githubDB({repo, token}).connect();
+      store.set('kb_config', {repo, token}); start();
+    } catch(x){ toast(x.network ? 'Internet is needed to connect the first time.' : x.message); btn.disabled = false; }
   };
-  $('#demo').onclick = () => { store.set('kb_config', {demo:true}); start(); };
+  if (!phone) $('#demo').onclick = () => { store.set('kb_config', {demo:true}); start(); };
 }
 function disconnect(){ store.del('kb_config'); D = null; db = null; close(); setupScreen(); }
 let shown = '';
@@ -254,11 +258,11 @@ const VIEWS = {
     const s = D.settings, cfg = store.get('kb_config');
     el.innerHTML = head('Settings') +
     (owner() ? `<div class="card"><h2>Business</h2><p class="mute">${esc(s.business_name)} · ${esc(s.phone)} · ${esc(s.address)} · ${esc(s.currency)}</p>${button('biz','Edit details','alt')}</div>` : '') +
-    (!db.demo ? `<div class="card"><h2>Connect your phone or computer</h2><p class="mute">The setup code contains your secret token. Send it only to yourself, and delete the message after use.</p>${button('share','Copy / share code','alt')}</div>` : '') +
+    (!db.demo ? `<div class="card"><h2>Connect your phone or computer</h2><p class="mute">The setup code contains your secret token. Send it only to yourself, and delete the message after use.</p>${button('share','Copy code for phone','alt')}</div>` : '') +
     `<div class="card"><h2>This device</h2><p class="mute">Version ${esc(android && android.version ? android.version() : latest ? latest.version : '-')}</p><div class="row">${owner()?button('backup','Save backup','alt'):''}${db.demo ? button('change','Leave demo / connect database') : button('change','Disconnect this device','del')}</div></div>`;
     actions(el, {
       biz: () => form('Business details', field('Business name','business_name',s.business_name,'text','required') + field('Phone','phone',s.phone) + field('Address','address',s.address) + field('Currency sign','currency',s.currency,'text','required'), v => db.update('settings', 1, v)),
-      share: () => shareText('Karobar setup code', setupCode(cfg)),
+      share: () => shareText('Karobar code', setupCode(cfg)),
       backup: () => exportFile(`backup-${today()}.json`, JSON.stringify(Object.fromEntries(['products','parties','docs','payments','expenses'].map(k => [k, D[k]]).concat([['settings', D.settings]])), null, 1)),
       change: () => { if (db.demo || confirm(db.pending() ? `${db.pending()} entries are NOT uploaded yet. They stay only on this device until you connect to the same repository again. Disconnect?` : 'Disconnect this device?')) disconnect(); }
     });

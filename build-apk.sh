@@ -6,7 +6,7 @@ JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
 rm -rf build && mkdir -p build/classes build/assets
 cp docs/index.html docs/style.css docs/data.js docs/app.js docs/version.json build/assets/
 aapt package -f -M android/AndroidManifest.xml -S android/res -A build/assets -I $JAR \
-  --min-sdk-version 24 --target-sdk-version 34 --version-code 4 --version-name 2.0.0 -F build/unsigned.apk
+  --min-sdk-version 24 --target-sdk-version 34 --version-code 5 --version-name 2.1.0 -F build/unsigned.apk
 javac --release 8 -cp $JAR -d build/classes android/src/com/karobar/manager/*.java
 dalvik-exchange --dex --output=build/classes.dex build/classes
 (cd build && aapt add unsigned.apk classes.dex >/dev/null)

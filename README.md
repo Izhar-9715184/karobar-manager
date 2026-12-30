@@ -19,8 +19,8 @@ Data us bande ke **apne GitHub account** ki **private** repo mein rehta hai jo a
    - Repository access: **Only select repositories** > `karobar-data`
    - Permissions > Repository permissions > **Contents: Read and write**
 3. **Generate token** dabayen aur token copy kar lein (dobara nazar nahi aata).
-4. Computer par app kholein: repository `username/karobar-data`, token paste karein, **Connect**.
-5. Phone: computer par Settings > *Copy / share code*, wo code phone app mein paste karein.
+4. Computer software kholein, sirf **GitHub key** paste karein, **Connect**.
+5. Phone: computer par Settings > *Copy code for phone*, wo code phone app mein paste karein.
 
 ### Offline
 - Internet na ho to bhi entry hoti hai. Upar likha aata hai kitni entries upload hona baqi hain.

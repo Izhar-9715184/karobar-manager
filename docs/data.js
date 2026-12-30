@@ -94,6 +94,18 @@ function demoDB(){
   }, true);
 }
 
+// Which private repository does this key open? Normally "karobar-data".
+async function findRepo(token){
+  let res;
+  try { res = await fetch('https://api.github.com/user/repos?visibility=private&per_page=100&sort=updated', {cache:'no-store', headers:{Authorization:'Bearer ' + token, Accept:'application/vnd.github+json'}}); }
+  catch(e){ throw Object.assign(new Error('No internet connection.'), {network:true}); }
+  if (!res.ok) throw new Error(res.status === 401 ? 'This GitHub key is wrong or has expired.' : 'GitHub error ' + res.status);
+  const list = (await res.json()).filter(r => r.private && (!r.permissions || r.permissions.push));
+  const found = list.find(r => r.name.toLowerCase() === 'karobar-data') || (list.length === 1 ? list[0] : null);
+  if (!found) throw new Error('Make a PRIVATE repository named karobar-data and give this key access to it.');
+  return found.full_name;
+}
+
 // Storage in a PRIVATE GitHub repository, through GitHub's API.
 function githubDB(cfg){
   const base = 'https://api.github.com/repos/' + cfg.repo;

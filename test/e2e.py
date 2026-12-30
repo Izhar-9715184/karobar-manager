@@ -11,10 +11,12 @@ offline = set()   # browser contexts that have no internet
 sha = lambda b: hashlib.sha1(b).hexdigest()
 def github(route):
     r = route.request
-    path = r.url.split("?")[0].split("/repos/me/data", 1)[1]
+    path = r.url.split("?")[0].split("/repos/me/data", 1)[-1]
     def out(code, body): route.fulfill(status=code, body=json.dumps(body), headers={"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,PUT", "Content-Type": "application/json"})
     if r.method == "OPTIONS": return out(204, {})
     if r.headers.get("authorization") != "Bearer good-token": return out(401, {})
+    if r.url.split("?")[0].endswith("/user/repos"):
+        return out(200, [{"name": "data", "full_name": "me/data", "private": True, "permissions": {"push": True}}])
     if path == "": return out(200, {"private": state["private"]})
     if path.startswith("/git/blobs/"):
         return out(200, next({"content": base64.b64encode(b).decode()} for b in files.values() if sha(b) == path.rsplit("/", 1)[1]))
@@ -36,13 +38,15 @@ def check(name, ok):
 def data(name): return json.loads(files["data/" + name])
 with sync_playwright() as p:
     br = p.chromium.launch()
-    def device(w, h):
+    def device(w, h, script=None):
         c = br.new_context(viewport={"width": w, "height": h}); c.route("https://api.github.com/**", lambda route: route.abort() if c in offline else github(route))
+        c.route("https://izhar-9715184.github.io/karobar-manager/version.json", lambda r: r.fulfill(body=open(os.path.join(WEB, "version.json")).read(), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))
+        if script: c.add_init_script(script)
         pg = c.new_page()
         pg.on("pageerror", lambda e: errors.append("JS " + str(e))); pg.on("dialog", lambda d: d.accept())
         pg.goto("http://127.0.0.1:8766/index.html"); return pg
     def connect(pg, token="good-token"):
-        pg.fill("[name=repo]", "https://github.com/me/data"); pg.fill("[name=token]", token); pg.click("button:has-text('Connect')")
+        pg.fill("[name=token]", token); pg.click("button:has-text('Connect')")
     def nav(pg, key): pg.click(f"nav [data-p={key}]"); pg.wait_for_timeout(500)
     def save(pg): pg.click("#modal button:has-text('Save')"); pg.wait_for_selector("#modal .box", state="detached")
     def sale(pg, paid, new=None):
@@ -57,10 +61,13 @@ with sync_playwright() as p:
     nav(pc, "products"); pc.click("text=+ Add product")
     for k, v in dict(name="Surf 1kg", unit="bag", opening_stock="100", sale_price="500", cost_price="400", low_stock="10").items(): pc.fill(f"#modal [name={k}]", v)
     save(pc)
-    phone = device(390, 844)
-    nav(pc, "settings"); pc.context.grant_permissions(["clipboard-read", "clipboard-write"]); pc.click("text=Copy / share code"); pc.wait_for_timeout(300)
-    phone.fill("[name=code]", pc.evaluate("navigator.clipboard.readText()")); phone.click("button:has-text('Connect')"); phone.wait_for_selector("nav")
-    check("phone connects with setup code", True)
+    nav(pc, "settings"); pc.context.grant_permissions(["clipboard-read", "clipboard-write"]); pc.click("text=Copy code for phone"); pc.wait_for_timeout(300)
+    code = pc.evaluate("navigator.clipboard.readText()")
+    PHONE = "window.Android = {version: () => '9.9.9', print(){}, share(){}}"
+    phone = device(390, 844, PHONE)
+    check("phone shows only the code box", phone.locator("input, textarea").count() == 1 and phone.locator("button").count() == 1)
+    phone.fill("[name=code]", code); phone.click("button:has-text('Connect')"); phone.wait_for_selector("nav")
+    check("phone connects with code from computer", True)
     state["clash"] = 2; sale(pc, "2000", "علی Store"); pc.wait_for_timeout(2500)
     check("retries after a conflict", state["conflicts"] == 2)
     phone.click("#view [data-do=reload]"); phone.wait_for_timeout(1000)
@@ -111,7 +118,7 @@ with sync_playwright() as p:
     old = br.new_context(); old.route("https://api.github.com/**", github)
     old.add_init_script("window.Android = {version: () => '1.0', print(){}, share(){}}")
     old.route("https://izhar-9715184.github.io/karobar-manager/version.json", lambda r: r.fulfill(body=open(os.path.join(WEB, "version.json")).read(), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}))
-    op = old.new_page(); op.goto("http://127.0.0.1:8766/index.html"); connect(op); op.wait_for_selector("nav"); op.wait_for_timeout(800)
+    op = old.new_page(); op.goto("http://127.0.0.1:8766/index.html"); op.fill("[name=code]", code); op.click("button:has-text('Connect')"); op.wait_for_selector("nav"); op.wait_for_timeout(800)
     check("old Android app sees update notice", "Download update" in op.inner_text("main"))
     check("browser sees no update notice", "Download update" not in pc.inner_text("main"))
     demo = device(390, 844); demo.click("text=Try demo"); demo.wait_for_selector("nav"); check("demo opens", "DEMO MODE" in demo.inner_text("main"))
