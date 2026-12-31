@@ -449,20 +449,22 @@ function words(n){
   return (say(Math.floor(Math.abs(n))) || 'Zero');
 }
 // The wave bill pad: coloured heading with a wave under it, and another wave at the foot.
-const wave = (id, box, d) => `<svg class="wave ${id}" viewBox="${box}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}"><stop offset="0" stop-color="#0e7490"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><path fill="url(#${id})" d="${d}"/></svg>`;
-function sheetPage(title, meta, content){
+const wave = (cls, box, d, id = cls, from = '#0e7490', to = '#4338ca') => `<svg class="wave ${cls}" viewBox="${box}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><path fill="url(#${id})" d="${d}"/></svg>`;
+const WAVE_TOP = 'M0 0H420V12C330 -6 240 42 140 28S30 24 0 40Z', WAVE_FOOT = 'M0 36C90 -2 180 48 270 30S380 8 420 0V50H0Z';
+function letterhead(title, meta){
   const s = D.settings;
   return `<header>${s.logo ? `<img src="${esc(s.logo)}" alt="">` : ''}<div class="co"><h3>${esc(s.business_name)}</h3>${s.tagline ? `<p class="tag">${esc(s.tagline)}</p>` : ''}
   <p>${[s.address, [s.phone, s.phone2].filter(Boolean).join(' · '), s.email, s.ntn ? 'NTN/Reg: ' + s.ntn : ''].filter(Boolean).map(esc).join('<br>')}</p></div>
-  <div class="meta"><h4>${title}</h4>${meta}</div></header>${wave('wavetop', '0 0 420 40', 'M0 0H420V12C330 -6 240 42 140 28S30 24 0 40Z')}
-  <div class="pad">${content}${footer()}</div>${wave('wavefoot', '0 0 420 50', 'M0 36C90 -2 180 48 270 30S380 8 420 0V50H0Z')}`;
+  <div class="meta"><h4>${title}</h4>${meta}</div></header>`;
 }
+const sheetPage = (title, meta, content) => `${letterhead(title, meta)}${wave('wavetop', '0 0 420 40', WAVE_TOP)}
+  <div class="pad">${content}${footer()}</div>${wave('wavefoot', '0 0 420 50', WAVE_FOOT)}`;
 const footer = () => { const s = D.settings; return `<footer>${s.bank ? `<div class="box2"><b>Payment account</b><p>${esc(s.bank)}</p></div>` : ''}${s.terms ? `<div class="box2"><b>Terms</b><p>${esc(s.terms)}</p></div>` : ''}
   <div class="signs"><span>Customer signature</span><span>Authorised signature</span></div><p class="thanks">Thank you for your business</p></footer>`; };
 const party = p => p ? `<b>${esc(p.name)}</b><br>${[p.phone, p.address].filter(Boolean).map(esc).join('<br>')}` : '<b>Walk-in customer</b>';
 // Shows a sheet with its buttons. The sheet alone is what gets printed.
 function paper(html, fileName, extra, map){
-  const box = openBox(`<div class="row noprint tools">${button('print','Print (A4)')}${window.desktop && window.desktop.savePDF ? button('pdf','Save PDF','alt') : ''}${extra}${button('x','Close','alt')}</div><article class="sheet">${html}</article>`);
+  const box = openBox(`<div class="row noprint tools">${button('print', android ? 'Print / Save PDF' : 'Print (A4)')}${window.desktop && window.desktop.savePDF ? button('pdf','Save PDF','alt') : ''}${extra}${button('x','Close','alt')}</div><article class="sheet">${html}</article>`);
   box.classList.add('wide');
   actions(box, Object.assign({print: doPrint, x: close, pdf: async () => { try { if (await window.desktop.savePDF(fileName + '.pdf')) toast('PDF saved'); } catch(e){ toast('Could not save the PDF.'); } }}, map));
   return box;
@@ -481,16 +483,34 @@ function bill(x){
     {void: () => voidIt('docs', x.id, 'bill'),
      wa: () => sendPicture('Bill-' + billNo(x) + '.png', `${s.business_name} - Bill ${billNo(x)}`, c && c.phone)});
 }
-// A reminder is the bill itself, as a picture. If the money owed is not exactly one bill, the statement
-// (all bills, payments and the balance due) is sent instead.
+// The reminder has its own pad: what is owed, and every entry since the account was last clear.
 function remind(p){
-  const last = D.docs.filter(x => x.kind === 'sale' && !x.void && x.party_id === p.id && x.total - x.paid > 0.001)
-    .sort((a,b) => String(b.date + (b.created_at||'')).localeCompare(a.date + (a.created_at||'')))[0];
-  const caption = `${D.settings.business_name} - Payment reminder. Balance due: ${money(p.balance)}`;
-  if (last && Math.abs(r2(last.total - last.paid) - r2(p.balance)) < 0.01){
-    bill(last); return sendPicture('Bill-' + billNo(last) + '.png', caption, p.phone);
-  }
-  ledger(p.id); return sendPicture('Statement-' + p.name.replace(/[^\w]+/g, '-') + '.png', caption, p.phone);
+  const entries = [
+    ...D.docs.filter(x => x.party_id === p.id && !x.void).map(x => ({date:x.date, at:x.created_at, add:num(x.total), less:num(x.paid),
+      what:`<b>Bill #${billNo(x)}</b>` + (x.items || []).map(i => `<div class="it">${esc(i.name)}: ${num(i.qty)} x ${r2(i.price).toLocaleString('en-PK')}</div>`).join('')})),
+    ...D.payments.filter(x => x.party_id === p.id && !x.void).map(x => ({date:x.date, at:x.created_at,
+      add:x.direction === 'in' ? 0 : num(x.amount), less:x.direction === 'in' ? num(x.amount) : 0,
+      what:`<b>${x.direction === 'in' ? 'Payment received' : 'Money returned'}</b><div class="it">${esc([x.method, x.note].filter(Boolean).join(' - '))}</div>`}))
+  ].sort((a,b) => a.date.localeCompare(b.date) || String(a.at||'').localeCompare(String(b.at||'')));
+  let bal = num(p.opening_balance), start = 0, forward = bal;
+  entries.forEach((e,i) => { bal = r2(bal + e.add - e.less); e.bal = bal; if (bal <= 0.001){ start = i + 1; forward = bal; } });
+  const shown = entries.slice(start), n = v => r2(v).toLocaleString('en-PK');
+  const added = r2(shown.reduce((s,e) => s + e.add, 0)), paid = r2(shown.reduce((s,e) => s + e.less, 0));
+  const box = (label, v) => `<div><small>${label}</small><b>${money(v)}</b></div>`, s = D.settings;
+  const html = `${letterhead('PAYMENT REMINDER', `<p>Date: <b>${niceDate(today())}</b></p>`)}${wave('wavetop', '0 0 420 40', WAVE_TOP, 'rtop', '#991b1b', '#d97706')}
+  <div class="pad"><div class="to"><small>TO</small><p>${party(p)}</p></div>
+  <p>Dear customer, the amount below is due on your account. Kindly arrange the payment at your earliest.</p>
+  <div class="amount"><small>AMOUNT DUE</small><b>${money(p.balance)}</b><span>${esc(s.currency)} ${words(Math.round(p.balance))} only</span></div>
+  <div class="summary">${box(forward < 0 ? 'ADVANCE BEFORE' : 'OLD BALANCE', Math.abs(forward))}${box('GOODS ON BILL', added)}${box('PAID', paid)}</div>
+  <small>CREDIT DETAIL</small>
+  <table class="items"><thead><tr><th>Date</th><th>Detail</th><th class="n">Amount</th><th class="n">Paid</th><th class="n">Due</th></tr></thead><tbody>
+  ${forward ? `<tr><td></td><td>Balance brought forward</td><td></td><td></td><td class="n">${n(forward)}</td></tr>` : ''}
+  ${shown.map(e => `<tr><td>${niceDate(e.date)}</td><td>${e.what}</td><td class="n">${e.add ? n(e.add) : ''}</td><td class="n">${e.less ? n(e.less) : ''}</td><td class="n"><b>${n(e.bal)}</b></td></tr>`).join('')}</tbody></table>
+  <footer>${s.bank ? `<div class="box2"><b>Please pay to</b><p>${esc(s.bank)}</p></div>` : ''}<p>If you have already paid, please ignore this reminder.</p>
+  <div class="signs"><span>Authorised signature</span></div></footer></div>${wave('wavefoot', '0 0 420 50', WAVE_FOOT, 'rfoot', '#991b1b', '#d97706')}`;
+  const name = 'Reminder-' + p.name.replace(/[^\w]+/g, '-');
+  paper(html, name, button('wa','Send on WhatsApp','alt'),
+    {wa: () => sendPicture(name + '.png', `${s.business_name} - Payment reminder. Balance due: ${money(p.balance)}`, p.phone)}).querySelector('.sheet').classList.add('reminder');
 }
 function ledger(partyId){
   const p = D.C[partyId];
@@ -505,8 +525,8 @@ function ledger(partyId){
     <table class="items"><thead><tr><th>Date</th><th>Entry</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
     <tr><td></td><td>Old balance</td><td></td><td></td><td class="n">${r2(p.opening_balance).toLocaleString('en-PK')}</td></tr>${lines.join('')}</tbody></table>
     <p class="due">${p.balance < 0 ? 'Advance' : 'Balance due'}: <b>${money(Math.abs(p.balance))}</b></p>`),
-    'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${button('picture','Send on WhatsApp','alt')}${button('edit','Edit customer','alt')}`,
-    {pay: () => payForm(p.id),
+    'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${p.balance > 0.001 ? button('due','Reminder','alt') : ''}${button('picture','Send on WhatsApp','alt')}${button('edit','Edit customer','alt')}`,
+    {pay: () => payForm(p.id), due: () => remind(p),
      picture: () => sendPicture('Statement-' + p.name.replace(/[^\w]+/g, '-') + '.png', `${D.settings.business_name} - Account statement`, p.phone), edit: () => customerForm(p)});
   clicks(box, key => {
     const [k, id] = key.split(':');

@@ -1,3 +1,6 @@
+## 3.3.0
+- Remind now opens a Payment Reminder with the full credit detail. Send it on WhatsApp, print it or save it as PDF.
+
 ## 3.2.1
 - Fixed: the computer program now shows the shop icon on the desktop.
 - Remind now sends the bill or statement as a picture instead of a written message.

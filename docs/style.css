@@ -106,6 +106,17 @@ main>#view>.head,.hero-total,main>#view>.tabs{color:#fff}.head .mute{color:#e0e7
 .sheet footer{margin-top:22px}.sheet .box2{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:8px}.sheet .box2 p{margin:2px 0;white-space:pre-line}
 .sheet .signs{display:flex;justify-content:space-between;margin-top:48px}.sheet .signs span{border-top:1px solid #6b7280;padding-top:4px;width:200px;max-width:45%;text-align:center}
 .sheet .thanks{text-align:center;color:#3730a3;font-weight:700;margin-top:16px}
+/* Payment reminder: same pad, its own colours and layout, so it is never mistaken for a bill */
+.sheet.reminder header{background:linear-gradient(90deg,#991b1b,#d97706)}.sheet.reminder h4{font-size:19px;letter-spacing:1px}
+.sheet .amount{border:2px dashed #b91c1c;background:#fff7ed;border-radius:14px;text-align:center;padding:14px;margin:12px 0}
+.sheet .amount b{display:block;font-size:34px;line-height:1.2;color:#b91c1c}.sheet .amount span{color:#4b5563}
+.sheet .summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.sheet .summary div{background:#fef3c7;border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}.sheet .summary b{display:block;font-size:15px}
+.sheet.reminder table.items th{background:#7c2d12;padding:8px 6px}
+.sheet.reminder table.items td{padding:7px 6px;border-bottom:1px solid #fed7aa;vertical-align:top}
+.sheet.reminder table.items tbody tr:nth-child(odd) td{background:none}
+.sheet .it{color:#4b5563;font-size:11px}
+.sheet.reminder .signs{justify-content:flex-end}
 .stamp{color:var(--bad);background:#fff;border:2px solid var(--bad);display:inline-block;padding:2px 10px;font-weight:800;transform:rotate(-8deg)}
 
 @media screen and (max-width:980px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{display:block}}
@@ -124,7 +135,7 @@ main>#view>.head,.hero-total,main>#view>.tabs{color:#fff}.head .mute{color:#e0e7
  .card{padding:14px}th,td{padding:10px 5px}
  .item{grid-template-columns:1fr 1fr auto}.item select{grid-column:1/-1}
  .who i{display:none}td.n .btn.small{display:block;width:100%;margin:2px 0}
- .box{padding:14px}.sheet{font-size:11.5px}.sheet header{padding:14px 12px 4px}.sheet .pad{padding:6px 12px 0}.sheet h4{font-size:15px}.sheet h3{font-size:18px}.sheet header img{width:48px;height:48px}
+ .box{padding:14px}.sheet{font-size:11.5px}.sheet header{padding:14px 12px 4px}.sheet .pad{padding:6px 12px 0}.sheet h4{font-size:15px}.sheet.reminder h4{font-size:12px}.sheet .amount b{font-size:26px}.sheet h3{font-size:18px}.sheet header img{width:48px;height:48px}
  .sheet .sumrow{display:block}.sheet table.sums{width:100%}
 }
 @page{size:A4;margin:11mm}
