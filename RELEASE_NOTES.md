@@ -1,3 +1,7 @@
+## 3.2.1
+- Fixed: the computer program now shows the shop icon on the desktop.
+- Remind now sends the bill or statement as a picture instead of a written message.
+
 ## 3.2.0
 - New look: Aurora Glass design with the menu at the side.
 - New wave design for bills and statements.

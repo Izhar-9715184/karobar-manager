@@ -35,6 +35,8 @@ jobs:
           test -n "$exe"
           "$exe" --smoke-test
           echo "installed program OK"
+          # the program must carry our shop icon (orange awning), not Electron's default one
+          EXE="$(cygpath -w "$exe")" powershell -NoProfile -Command 'Add-Type -AssemblyName System.Drawing; $c = [System.Drawing.Icon]::ExtractAssociatedIcon($env:EXE).ToBitmap().GetPixel(16, 11); "icon pixel $($c.R) $($c.G) $($c.B)"; if (-not ($c.R -gt 200 -and $c.G -gt 120 -and $c.G -lt 200 -and $c.B -lt 90)) { exit 1 }'
       - uses: actions/upload-artifact@v4
         with:
           name: windows

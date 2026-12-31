@@ -78,7 +78,7 @@ with sync_playwright() as p:
     check("sold 10,000", "Rs 10,000" in t); check("received 3,000", "Rs 3,000" in t); check("credit 7,000", "Rs 7,000" in t)
     nav(pc, "products"); check("stock 80", "80 bag" in pc.inner_text("#view"))
     phone.click("nav [data-p=dashboard]"); phone.wait_for_timeout(500); phone.click("text=+ Receive payment"); phone.select_option("#modal [name=party_id]", label="علی Store"); phone.fill("#modal [name=amount]", "7000"); save(phone)
-    nav(pc, "customers"); check("payment from phone clears credit", "Rs 0" in pc.inner_text("#view"))
+    phone.wait_for_timeout(1500); nav(pc, "customers"); pc.wait_for_timeout(1500); check("payment from phone clears credit", "Rs 0" in pc.inner_text("#view"))
     nav(pc, "products"); pc.click("[data-row=stock]"); pc.fill("#modal [name=qty]", "20"); pc.fill("#modal [name=price]", "410"); save(pc)
     pc.wait_for_timeout(1500); t = pc.inner_text("#view"); check("add stock", "100 bag" in t and data("master.json")["products"][0]["cost_price"] == 410)
     check("menu has only the wanted pages", pc.locator("nav [data-p]").count() == 6 and pc.locator("nav [data-p=expenses], nav [data-p=purchases]").count() == 0)
@@ -143,6 +143,10 @@ with sync_playwright() as p:
     a, b = pc.text_content("#view table"), phone.text_content("#view table")   # the phone hides the initials circle
     check("both devices show the same data", a == b and "Offline Shop" in a)
     check("status says saved", "All entries are saved online" in pc.inner_text("#status"))
+    nav(pc, "credit"); pc.evaluate("navigator.canShare = () => false")
+    with pc.expect_download() as dl: pc.locator("[data-row=remind]").first.click()
+    check("remind sends the bill as a picture", dl.value.suggested_filename.endswith(".png") and open(dl.value.path(), "rb").read(4) == b"\x89PNG")
+    pc.click("#modal [data-do=x]")
     state["lose"] = 1
     sale(pc, "0", "Weak Signal Shop"); pc.wait_for_timeout(1500); wait_sync(pc)
     names = [x["name"] for x in data("master.json")["parties"]]

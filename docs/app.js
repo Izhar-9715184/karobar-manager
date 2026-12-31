@@ -481,7 +481,17 @@ function bill(x){
     {void: () => voidIt('docs', x.id, 'bill'),
      wa: () => sendPicture('Bill-' + billNo(x) + '.png', `${s.business_name} - Bill ${billNo(x)}`, c && c.phone)});
 }
-function remind(p){ shareText('Payment reminder', `Assalam o Alaikum ${p.name}, your balance with ${D.settings.business_name} is ${money(p.balance)}. Thank you.`, p.phone); }
+// A reminder is the bill itself, as a picture. If the money owed is not exactly one bill, the statement
+// (all bills, payments and the balance due) is sent instead.
+function remind(p){
+  const last = D.docs.filter(x => x.kind === 'sale' && !x.void && x.party_id === p.id && x.total - x.paid > 0.001)
+    .sort((a,b) => String(b.date + (b.created_at||'')).localeCompare(a.date + (a.created_at||'')))[0];
+  const caption = `${D.settings.business_name} - Payment reminder. Balance due: ${money(p.balance)}`;
+  if (last && Math.abs(r2(last.total - last.paid) - r2(p.balance)) < 0.01){
+    bill(last); return sendPicture('Bill-' + billNo(last) + '.png', caption, p.phone);
+  }
+  ledger(p.id); return sendPicture('Statement-' + p.name.replace(/[^\w]+/g, '-') + '.png', caption, p.phone);
+}
 function ledger(partyId){
   const p = D.C[partyId];
   const rows = [
@@ -495,8 +505,8 @@ function ledger(partyId){
     <table class="items"><thead><tr><th>Date</th><th>Entry</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
     <tr><td></td><td>Old balance</td><td></td><td></td><td class="n">${r2(p.opening_balance).toLocaleString('en-PK')}</td></tr>${lines.join('')}</tbody></table>
     <p class="due">${p.balance < 0 ? 'Advance' : 'Balance due'}: <b>${money(Math.abs(p.balance))}</b></p>`),
-    'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${button('picture','Send on WhatsApp','alt')}${button('wa','Send reminder','alt')}${button('edit','Edit customer','alt')}`,
-    {pay: () => payForm(p.id), wa: () => remind(p),
+    'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${button('picture','Send on WhatsApp','alt')}${button('edit','Edit customer','alt')}`,
+    {pay: () => payForm(p.id),
      picture: () => sendPicture('Statement-' + p.name.replace(/[^\w]+/g, '-') + '.png', `${D.settings.business_name} - Account statement`, p.phone), edit: () => customerForm(p)});
   clicks(box, key => {
     const [k, id] = key.split(':');
@@ -533,7 +543,7 @@ async function sheetPicture(sheet){
 async function sendPicture(name, caption, phone){
   try {
     const png = await sheetPicture($('#modal .sheet'));
-    if (android && android.shareImage) return android.shareImage(png.split(',')[1], name, caption);
+    if (android && android.shareImage) return android.shareImage(png.split(',')[1], name, caption, waNumber(phone));
     if (window.desktop && window.desktop.sendImage){
       await window.desktop.sendImage(png, name, waNumber(phone));
       return toast('Picture copied. In the WhatsApp chat press Ctrl+V, then Enter.', 12000);

@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
 
         // Sends a bill picture to WhatsApp or any other app the person picks.
         @JavascriptInterface
-        public void shareImage(String png, String name, String text) {
+        public void shareImage(String png, String name, String text, final String phone) {
             try {
                 File dir = ShareProvider.folder(MainActivity.this);
                 File file = new File(dir, new File(name).getName());
@@ -150,6 +150,17 @@ public class MainActivity extends Activity {
                 i.putExtra(Intent.EXTRA_TEXT, text);
                 i.setClipData(ClipData.newRawUri("", uri));
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // With a mobile number, go straight to that chat in WhatsApp (Business first).
+                if (phone.matches("\\d{11,15}")) {
+                    for (String app : new String[]{"com.whatsapp.w4b", "com.whatsapp"}) {
+                        try {
+                            startActivity(new Intent(i).setPackage(app).putExtra("jid", phone + "@s.whatsapp.net"));
+                            return;
+                        } catch (Exception e) {
+                            // not installed: try the next one
+                        }
+                    }
+                }
                 open(Intent.createChooser(i, "Send bill").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             } catch (IOException e) {
                 runOnUiThread(new Runnable() {
