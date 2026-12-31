@@ -17,7 +17,6 @@ function openBox(html){ modal.innerHTML = `<div class="box">${html}</div>`; docu
 window.appBack = () => { if (modal.innerHTML){ close(); return true; } if (D && page !== 'dashboard'){ go('dashboard'); return true; } return false; };
 
 const ICONS = {
-  brand:'<path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/>',
   dashboard:'<path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/>',
   sales:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
   customers:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 0 1 0 7.5M18 15c2.5.7 4 2.800 4 6"/>',
@@ -25,6 +24,7 @@ const ICONS = {
   credit:'<path d="M3 6h18v13H3zM3 10h18M7 15h4"/>',
   settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0M6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0"/>'
 };
+const APP_LOGO = '<svg class="applogo" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#111827"/><path d="M26 48l8-20h52l8 20a11 11 0 0 1-22 0 12 12 0 0 1-24 0 11 11 0 0 1-22 0z" fill="#f59e0b"/><path d="M34 66v26h52V66" stroke="#fff" stroke-width="7" fill="none"/><rect x="52" y="74" width="16" height="18" fill="#f59e0b"/></svg>';   // the app's own mark
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
 /* ---------- start and setup ---------- */
@@ -39,7 +39,7 @@ function start(){
 // The phone connects with the code made on the computer. The computer only needs the GitHub key.
 function setupScreen(){
   const phone = !!android;
-  app.innerHTML = `<div class="auth"><div class="card hero"><div class="logo">${icon('brand')}</div><h1>Karobar Manager</h1><p class="mute">Sales, stock and credit in one place</p><form id="f">
+  app.innerHTML = `<div class="auth"><div class="card hero"><div class="logo">${APP_LOGO}</div><h1>Karobar Manager</h1><p class="mute">Sales, stock and credit in one place</p><form id="f">
   ${phone ? '<label>Code from computer software<textarea name="code" rows="4" autocapitalize="off" spellcheck="false" required></textarea></label>'
     : '<label>GitHub key<input name="token" type="password" autocomplete="off" required></label>'}
   <button class="btn block">Connect</button></form></div>
@@ -220,7 +220,7 @@ const PAGES = {dashboard:'Home', sales:'Sales', customers:'Customers', products:
 function go(p){ page = p; query = ''; render(); window.scrollTo(0,0); status(); sync(); }
 function render(){
   const s = D.settings;
-  app.innerHTML = `<div class="shell"><nav><div class="brand">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : `<span>${icon('brand')}</span>`}<b>${esc(s.business_name)}</b></div>
+  app.innerHTML = `<div class="shell"><nav><div class="brand">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : APP_LOGO}<b>${esc(s.business_name)}</b></div>
   ${Object.keys(PAGES).map(k => `<button data-p="${k}" class="${k===page?'on':''}">${icon(k)}<em>${PAGES[k]}</em></button>`).join('')}</nav>
   <main>${db.demo ? '<div class="note">DEMO MODE: data stays on this device only and is not shared.</div>' : '<p id="status" role="status"></p>'}${apkOutdated() ? `<div class="note">A new Android app (version ${esc(latest.apk)}) is available. <a href="${APK_URL}">Download update</a></div>` : ''}<div id="view"></div></main></div>`;
   app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go(b.dataset.p));
@@ -248,7 +248,10 @@ function searchable(el, html, draw){
 function weekChart(){
   const days = [...Array(7)].map((_, i) => { const d = new Date(today() + 'T12:00:00'); d.setDate(d.getDate() - 6 + i); return d.toISOString().slice(0,10); });
   const values = days.map(d => totals(d, d).sold), max = Math.max(...values, 1);
-  return `<div class="chart">${days.map((d,i) => `<div title="${niceDate(d)}: ${money(values[i])}"><small>${values[i] ? Math.round(values[i]).toLocaleString('en-PK') : ''}</small><span style="height:${Math.round(values[i]/max*100)}%"></span><em>${new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short'})}</em></div>`).join('')}</div>`;
+  const pts = values.map((v,i) => [50 + i*100, 92 - v/max*76]);
+  const line = pts.map(([x,y],i) => i ? `C${pts[i-1][0]+50} ${pts[i-1][1]} ${x-50} ${y} ${x} ${y}` : `M${x} ${y}`).join('');
+  return `<div class="chart"><svg viewBox="0 0 700 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${line}L650 100H50Z"/><path class="line" d="${line}" vector-effect="non-scaling-stroke"/></svg>
+  <div class="days">${days.map((d,i) => `<div title="${niceDate(d)}: ${money(values[i])}"><small>${values[i] ? Math.round(values[i]).toLocaleString('en-PK') : ''}</small><em>${new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short'})}</em></div>`).join('')}</div></div>`;
 }
 
 const VIEWS = {
@@ -258,6 +261,7 @@ const VIEWS = {
     const low = D.products.filter(p => p.active && p.stock <= num(p.low_stock));
     el.innerHTML = head('Home', niceDate(today()), button('sale','+ New sale'), button('receive','+ Receive payment','alt')) +
     `<div class="tabs noprint">${[['today','Today'],['month','This month'],['all','All time']].map(([k,l]) => button(k,l,k===period?'on':'')).join('')}</div>
+    <div class="hero-total"><span>Total sale ${{today:'today', month:'this month', all:'all time'}[period]}</span><b>${money(t.sold)}</b></div>
     <div class="stats">${stat('Sold', money(t.sold), 'green', `${t.sales.length} bill${t.sales.length === 1 ? '' : 's'}`)}${stat('Payment received', money(t.collected), 'blue')}
     ${stat('Credit given', money(t.credit), 'amber')}${stat('Profit', money(t.profit), t.profit < 0 ? 'red' : 'violet')}</div>
     <div class="stats two-up">${stat('Total credit customers owe you', money(receivable()), 'red', `${debtors().length} customer${debtors().length === 1 ? '' : 's'}`)}
@@ -444,11 +448,14 @@ function words(n){
     : [say(Math.floor(n/10000000)), 'Crore', say(n%10000000)].filter(Boolean).join(' ');
   return (say(Math.floor(Math.abs(n))) || 'Zero');
 }
-function letterhead(title, meta){
+// The wave bill pad: coloured heading with a wave under it, and another wave at the foot.
+const wave = (id, box, d) => `<svg class="wave ${id}" viewBox="${box}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}"><stop offset="0" stop-color="#0e7490"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><path fill="url(#${id})" d="${d}"/></svg>`;
+function sheetPage(title, meta, content){
   const s = D.settings;
   return `<header>${s.logo ? `<img src="${esc(s.logo)}" alt="">` : ''}<div class="co"><h3>${esc(s.business_name)}</h3>${s.tagline ? `<p class="tag">${esc(s.tagline)}</p>` : ''}
   <p>${[s.address, [s.phone, s.phone2].filter(Boolean).join(' · '), s.email, s.ntn ? 'NTN/Reg: ' + s.ntn : ''].filter(Boolean).map(esc).join('<br>')}</p></div>
-  <div class="meta"><h4>${title}</h4>${meta}</div></header>`;
+  <div class="meta"><h4>${title}</h4>${meta}</div></header>${wave('wavetop', '0 0 420 40', 'M0 0H420V12C330 -6 240 42 140 28S30 24 0 40Z')}
+  <div class="pad">${content}${footer()}</div>${wave('wavefoot', '0 0 420 50', 'M0 36C90 -2 180 48 270 30S380 8 420 0V50H0Z')}`;
 }
 const footer = () => { const s = D.settings; return `<footer>${s.bank ? `<div class="box2"><b>Payment account</b><p>${esc(s.bank)}</p></div>` : ''}${s.terms ? `<div class="box2"><b>Terms</b><p>${esc(s.terms)}</p></div>` : ''}
   <div class="signs"><span>Customer signature</span><span>Authorised signature</span></div><p class="thanks">Thank you for your business</p></footer>`; };
@@ -464,12 +471,12 @@ function bill(x){
   const s = D.settings, c = x.party_id && D.C[x.party_id];
   const subtotal = r2(x.items.reduce((a,i) => a + r2(i.qty*i.price), 0)), due = r2(x.total - x.paid);
   const sum = (label, v, cls='') => `<tr class="${cls}"><td>${label}</td><td class="n">${money(v)}</td></tr>`;
-  paper(letterhead('INVOICE', `<p>Bill no: <b>${billNo(x)}</b><br>Date: <b>${niceDate(x.date)}</b></p>${x.void ? '<p class="stamp">CANCELLED</p>' : ''}`) +
+  paper(sheetPage('INVOICE', `<p>Bill no: <b>${billNo(x)}</b><br>Date: <b>${niceDate(x.date)}</b></p>${x.void ? '<p class="stamp">CANCELLED</p>' : ''}`,
     `<div class="to"><small>BILL TO</small><p>${party(c)}</p></div>
     <table class="items"><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
     ${x.items.map((i,n) => `<tr><td>${n+1}</td><td>${esc(i.name)}</td><td class="n">${num(i.qty)} ${esc(D.P[i.product_id] ? D.P[i.product_id].unit : '')}</td><td class="n">${r2(i.price).toLocaleString('en-PK')}</td><td class="n">${r2(i.qty*i.price).toLocaleString('en-PK')}</td></tr>`).join('')}</tbody></table>
     <div class="sumrow"><div class="words"><small>AMOUNT IN WORDS</small><p>${esc(s.currency)} ${words(Math.round(x.total))} only</p>${x.note ? `<small>NOTE</small><p>${esc(x.note)}</p>` : ''}</div>
-    <table class="sums">${sum('Subtotal', subtotal)}${num(x.discount) ? sum('Discount', x.discount) : ''}${sum('Total', x.total, 'grand')}${sum('Received', x.paid)}${sum('Balance on this bill', due)}${c ? sum(c.balance < 0 ? 'Advance on account' : 'Total account balance', Math.abs(c.balance), 'acct') : ''}</table></div>` + footer(),
+    <table class="sums">${num(x.discount) ? sum('Subtotal', subtotal) + sum('Discount', x.discount) : ''}${sum('Received', x.paid)}${sum('Balance on this bill', due)}${c ? sum(c.balance < 0 ? 'Advance on account' : 'Total account balance', Math.abs(c.balance), 'acct') : ''}${sum('Total', x.total, 'grand')}</table></div>`),
     'Bill-' + billNo(x), `${button('wa','Send on WhatsApp','alt')}${!x.void ? button('void','Cancel bill','del') : ''}`,
     {void: () => voidIt('docs', x.id, 'bill'),
      wa: () => sendPicture('Bill-' + billNo(x) + '.png', `${s.business_name} - Bill ${billNo(x)}`, c && c.phone)});
@@ -483,11 +490,11 @@ function ledger(partyId){
   ].sort((a,b) => a.date.localeCompare(b.date) || String(a.at||'').localeCompare(String(b.at||'')));
   let bal = num(p.opening_balance);
   const lines = rows.map(r => { if (!r.void) bal += r.add - r.less; return `<tr class="${r.void?'void':'click'}" data-id="${r.key}"><td>${niceDate(r.date)}</td><td>${esc(r.what)}</td><td class="n">${r.add ? r2(r.add).toLocaleString('en-PK') : ''}</td><td class="n">${r.less ? r2(r.less).toLocaleString('en-PK') : ''}</td><td class="n">${r2(bal).toLocaleString('en-PK')}</td></tr>`; });
-  const box = paper(letterhead('STATEMENT', `<p>Date: <b>${niceDate(today())}</b></p>`) +
+  const box = paper(sheetPage('STATEMENT', `<p>Date: <b>${niceDate(today())}</b></p>`,
     `<div class="to"><small>ACCOUNT OF</small><p>${party(p)}</p></div>
     <table class="items"><thead><tr><th>Date</th><th>Entry</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
     <tr><td></td><td>Old balance</td><td></td><td></td><td class="n">${r2(p.opening_balance).toLocaleString('en-PK')}</td></tr>${lines.join('')}</tbody></table>
-    <p class="due">${p.balance < 0 ? 'Advance' : 'Balance due'}: <b>${money(Math.abs(p.balance))}</b></p>` + footer(),
+    <p class="due">${p.balance < 0 ? 'Advance' : 'Balance due'}: <b>${money(Math.abs(p.balance))}</b></p>`),
     'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${button('picture','Send on WhatsApp','alt')}${button('wa','Send reminder','alt')}${button('edit','Edit customer','alt')}`,
     {pay: () => payForm(p.id), wa: () => remind(p),
      picture: () => sendPicture('Statement-' + p.name.replace(/[^\w]+/g, '-') + '.png', `${D.settings.business_name} - Account statement`, p.phone), edit: () => customerForm(p)});

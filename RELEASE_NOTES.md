@@ -1,3 +1,8 @@
+## 3.2.0
+- New look: Aurora Glass design with the menu at the side.
+- New wave design for bills and statements.
+- New shop logo for the computer program and the phone app.
+
 ## 3.1.0
 - Fixed: Remind, WhatsApp and the phone's Download update button showed a link instead of opening.
 - New: send a bill or statement on WhatsApp as a picture (phone and computer).
