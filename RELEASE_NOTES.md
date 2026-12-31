@@ -1,3 +1,7 @@
+## 3.1.0
+- Fixed: Remind, WhatsApp and the phone's Download update button showed a link instead of opening.
+- New: send a bill or statement on WhatsApp as a picture (phone and computer).
+
 ## Karobar Manager 3.0.0
 - New design
 - Menu: Home, Sales, Customers, Stock, Credit, Settings

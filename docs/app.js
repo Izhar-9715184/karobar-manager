@@ -11,9 +11,9 @@ const android = window.Android;
 // In the Windows program, use its native yes/no box.
 if (window.desktop) window.confirm = m => window.desktop.confirm(m);
 
-function toast(msg){ const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4000); }
+function toast(msg, ms = 4000){ const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
 function close(){ modal.innerHTML = ''; document.body.classList.remove('printing'); }
-function open(html){ modal.innerHTML = `<div class="box">${html}</div>`; document.body.classList.add('printing'); return modal.firstChild; }
+function openBox(html){ modal.innerHTML = `<div class="box">${html}</div>`; document.body.classList.add('printing'); return modal.firstChild; }
 window.appBack = () => { if (modal.innerHTML){ close(); return true; } if (D && page !== 'dashboard'){ go('dashboard'); return true; } return false; };
 
 const ICONS = {
@@ -201,7 +201,7 @@ const niceDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', {day
 
 // A pop-up form. onSave may throw; the form then stays open so nothing is lost.
 function form(title, body, onSave){
-  const box = open(`<h2>${title}</h2><form>${body}<div class="row end"><button type="button" class="btn alt" data-x>Cancel</button><button class="btn">Save</button></div></form>`);
+  const box = openBox(`<h2>${title}</h2><form>${body}<div class="row end"><button type="button" class="btn alt" data-x>Cancel</button><button class="btn">Save</button></div></form>`);
   $('[data-x]', box).onclick = close;
   $('form', box).onsubmit = async e => {
     e.preventDefault(); const btn = $('button.btn:not([type=button])', e.target); btn.disabled = true;
@@ -455,7 +455,7 @@ const footer = () => { const s = D.settings; return `<footer>${s.bank ? `<div cl
 const party = p => p ? `<b>${esc(p.name)}</b><br>${[p.phone, p.address].filter(Boolean).map(esc).join('<br>')}` : '<b>Walk-in customer</b>';
 // Shows a sheet with its buttons. The sheet alone is what gets printed.
 function paper(html, fileName, extra, map){
-  const box = open(`<div class="row noprint tools">${button('print','Print (A4)')}${window.desktop && window.desktop.savePDF ? button('pdf','Save PDF','alt') : ''}${extra}${button('x','Close','alt')}</div><article class="sheet">${html}</article>`);
+  const box = openBox(`<div class="row noprint tools">${button('print','Print (A4)')}${window.desktop && window.desktop.savePDF ? button('pdf','Save PDF','alt') : ''}${extra}${button('x','Close','alt')}</div><article class="sheet">${html}</article>`);
   box.classList.add('wide');
   actions(box, Object.assign({print: doPrint, x: close, pdf: async () => { try { if (await window.desktop.savePDF(fileName + '.pdf')) toast('PDF saved'); } catch(e){ toast('Could not save the PDF.'); } }}, map));
   return box;
@@ -470,11 +470,9 @@ function bill(x){
     ${x.items.map((i,n) => `<tr><td>${n+1}</td><td>${esc(i.name)}</td><td class="n">${num(i.qty)} ${esc(D.P[i.product_id] ? D.P[i.product_id].unit : '')}</td><td class="n">${r2(i.price).toLocaleString('en-PK')}</td><td class="n">${r2(i.qty*i.price).toLocaleString('en-PK')}</td></tr>`).join('')}</tbody></table>
     <div class="sumrow"><div class="words"><small>AMOUNT IN WORDS</small><p>${esc(s.currency)} ${words(Math.round(x.total))} only</p>${x.note ? `<small>NOTE</small><p>${esc(x.note)}</p>` : ''}</div>
     <table class="sums">${sum('Subtotal', subtotal)}${num(x.discount) ? sum('Discount', x.discount) : ''}${sum('Total', x.total, 'grand')}${sum('Received', x.paid)}${sum('Balance on this bill', due)}${c ? sum(c.balance < 0 ? 'Advance on account' : 'Total account balance', Math.abs(c.balance), 'acct') : ''}</table></div>` + footer(),
-    'Bill-' + billNo(x), `${button('wa','Share','alt')}${!x.void ? button('void','Cancel bill','del') : ''}`,
+    'Bill-' + billNo(x), `${button('wa','Send on WhatsApp','alt')}${!x.void ? button('void','Cancel bill','del') : ''}`,
     {void: () => voidIt('docs', x.id, 'bill'),
-     wa: () => shareText('Bill ' + billNo(x), [s.business_name, `Bill ${billNo(x)}  ${niceDate(x.date)}`, nameOf(x.party_id),
-       ...x.items.map(i => `${i.name}: ${num(i.qty)} x ${r2(i.price)} = ${r2(i.qty*i.price)}`),
-       `Total: ${money(x.total)}`, `Received: ${money(x.paid)}`, ...(c ? [`${c.balance < 0 ? 'Advance on account' : 'Account balance'}: ${money(Math.abs(c.balance))}`] : [])].join('\n'), c && c.phone)});
+     wa: () => sendPicture('Bill-' + billNo(x) + '.png', `${s.business_name} - Bill ${billNo(x)}`, c && c.phone)});
 }
 function remind(p){ shareText('Payment reminder', `Assalam o Alaikum ${p.name}, your balance with ${D.settings.business_name} is ${money(p.balance)}. Thank you.`, p.phone); }
 function ledger(partyId){
@@ -490,8 +488,9 @@ function ledger(partyId){
     <table class="items"><thead><tr><th>Date</th><th>Entry</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
     <tr><td></td><td>Old balance</td><td></td><td></td><td class="n">${r2(p.opening_balance).toLocaleString('en-PK')}</td></tr>${lines.join('')}</tbody></table>
     <p class="due">${p.balance < 0 ? 'Advance' : 'Balance due'}: <b>${money(Math.abs(p.balance))}</b></p>` + footer(),
-    'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${button('wa','Send reminder','alt')}${button('edit','Edit customer','alt')}`,
-    {pay: () => payForm(p.id), wa: () => remind(p), edit: () => customerForm(p)});
+    'Statement-' + p.name.replace(/[^\w]+/g, '-'), `${button('pay','Receive payment','alt')}${button('picture','Send on WhatsApp','alt')}${button('wa','Send reminder','alt')}${button('edit','Edit customer','alt')}`,
+    {pay: () => payForm(p.id), wa: () => remind(p),
+     picture: () => sendPicture('Statement-' + p.name.replace(/[^\w]+/g, '-') + '.png', `${D.settings.business_name} - Account statement`, p.phone), edit: () => customerForm(p)});
   clicks(box, key => {
     const [k, id] = key.split(':');
     if (k === 'd') bill(D.docs.find(x => x.id === id));
@@ -499,9 +498,46 @@ function ledger(partyId){
   });
 }
 function doPrint(){ if (android) android.print(); else window.print(); }
+// Pakistani mobile numbers written as 03.. become 923.. for WhatsApp.
+function waNumber(phone){ const n = String(phone||'').replace(/\D/g,''); return n.startsWith('0') ? '92' + n.slice(1) : n; }
+// Draws the sheet on screen as a picture, laid out like the A4 page even on a narrow phone.
+async function sheetPicture(sheet){
+  const W = 794, frame = document.createElement('iframe');
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${W}px;height:1123px;border:0`;
+  document.body.appendChild(frame);
+  try {
+    const doc = frame.contentDocument, wrap = doc.createElement('div'), style = doc.createElement('style');
+    style.textContent = [...document.styleSheets].flatMap(x => [...x.cssRules].map(r => r.cssText)).join('\n');
+    wrap.style.cssText = `width:${W}px;background:#fff;color:#111827;font:15px/1.5 "Segoe UI",system-ui,Roboto,sans-serif`;
+    wrap.append(style, doc.importNode(sheet, true));
+    doc.body.style.margin = '0'; doc.body.append(wrap);
+    await Promise.all([...wrap.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+    const H = Math.ceil(wrap.getBoundingClientRect().height);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(wrap)}</foreignObject></svg>`;
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await img.decode();
+    const scale = Math.min(2, 8000 / H), canvas = document.createElement('canvas');
+    canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
+    const g = canvas.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } finally { frame.remove(); }
+}
+async function sendPicture(name, caption, phone){
+  try {
+    const png = await sheetPicture($('#modal .sheet'));
+    if (android && android.shareImage) return android.shareImage(png.split(',')[1], name, caption);
+    if (window.desktop && window.desktop.sendImage){
+      await window.desktop.sendImage(png, name, waNumber(phone));
+      return toast('Picture copied. In the WhatsApp chat press Ctrl+V, then Enter.', 12000);
+    }
+    const file = new File([await (await fetch(png)).blob()], name, {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[file]})) return await navigator.share({files:[file], text:caption});
+    const a = document.createElement('a'); a.href = png; a.download = name; a.click(); toast('Picture saved');
+  } catch(e){ if (e.name !== 'AbortError') toast('Could not make the picture.'); }
+}
 function shareText(title, text, phone){
-  let n = String(phone||'').replace(/\D/g,'');
-  if (n.startsWith('0')) n = '92' + n.slice(1);
+  const n = waNumber(phone);
   if (n.length >= 11) window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank');
   else if (android) android.share(title, text);
   else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Copied'), () => prompt(title, text));

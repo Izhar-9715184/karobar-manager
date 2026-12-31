@@ -1,7 +1,7 @@
 {
   "name": "karobar-manager",
   "productName": "Karobar Manager",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Sales, payments, credit and stock software",
   "author": "Karobar Manager",
   "main": "main.js",

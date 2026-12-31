@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell} = require('electron');
+const {app, BrowserWindow, Menu, clipboard, ClipboardItem, nativeImage, dialog, ipcMain, net, protocol, session, shell} = require('electron');
 const path = require('path'), fs = require('fs'), {pathToFileURL} = require('url');
 const smoke = process.argv.includes('--smoke-test');
 const APP = path.join(__dirname, 'app'), HOME = 'app://karobar/index.html';
@@ -43,6 +43,22 @@ app.whenReady().then(() => {
     fs.writeFileSync(filePath, data);
     shell.openPath(filePath);
     return true;
+  });
+  // A bill picture: keep a copy, put it on the clipboard and open WhatsApp on that number.
+  ipcMain.handle('send-image', async (e, url, name, phone) => {
+    const image = nativeImage.createFromDataURL(url);
+    if (image.isEmpty()) throw new Error('empty picture');
+    const folder = path.join(app.getPath(smoke ? 'userData' : 'pictures'), 'Karobar Bills');
+    fs.mkdirSync(folder, {recursive: true});
+    fs.writeFileSync(path.join(folder, path.basename(name).replace(/[<>:"/\\|?*]/g, '-')), image.toPNG());
+    await clipboard.write([new ClipboardItem({'image/png': new Blob([image.toPNG()], {type: 'image/png'})})]);
+    if (smoke){   // in the build, make sure the picture really is on the clipboard
+      if (!(await clipboard.read()).some(i => i.types.includes('image/png'))) throw new Error('picture not copied');
+      return;
+    }
+    const to = /^\d{11,15}$/.test(phone) ? 'phone=' + phone : '';
+    if (app.getApplicationNameForProtocol('whatsapp://')) await shell.openExternal('whatsapp://send?' + to);
+    else external('https://web.whatsapp.com/' + (to ? 'send?' + to : ''));
   });
   const installed = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
   let updater = null;
@@ -95,6 +111,8 @@ function smokeTest(){
         await until(() => document.querySelector('#view tr[data-id]'));
         document.querySelector('#view tr[data-id]').click();
         await until(() => document.querySelector('.sheet'));
+        document.querySelector('#modal [data-do=wa]').click();
+        await until(() => document.querySelector('#toast').innerText.includes('Picture copied'));
         return typeof window.desktop.savePDF;
       })()`);
       const sheet = await pdf();   // the A4 bill, exactly as it would be saved

@@ -16,7 +16,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.content.ClipData;
+import android.util.Base64;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 
 /** The Karobar Manager Android app. Internet is used only to sync data. */
@@ -125,6 +129,36 @@ public class MainActivity extends Activity {
                     pm.print("Karobar", web.createPrintDocumentAdapter("Karobar"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
                 }
             });
+        }
+
+        // Sends a bill picture to WhatsApp or any other app the person picks.
+        @JavascriptInterface
+        public void shareImage(String png, String name, String text) {
+            try {
+                File dir = ShareProvider.folder(MainActivity.this);
+                File file = new File(dir, new File(name).getName());
+                FileOutputStream out = new FileOutputStream(file);
+                try {
+                    out.write(Base64.decode(png, Base64.DEFAULT));
+                } finally {
+                    out.close();
+                }
+                Uri uri = new Uri.Builder().scheme("content").authority(ShareProvider.AUTHORITY).appendPath(file.getName()).build();
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("image/png");
+                i.putExtra(Intent.EXTRA_STREAM, uri);
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                i.setClipData(ClipData.newRawUri("", uri));
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                open(Intent.createChooser(i, "Send bill").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            } catch (IOException e) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(MainActivity.this, "Could not make the picture.", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
         }
 
         @JavascriptInterface

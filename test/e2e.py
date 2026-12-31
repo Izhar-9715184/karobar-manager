@@ -111,6 +111,18 @@ with sync_playwright() as p:
     nav(phone, "credit"); phone.screenshot(path="/tmp/shot-phone-credit.png")
     nav(phone, "settings"); phone.click("text=Check for update"); phone.wait_for_timeout(800)
     check("phone update check: up to date", "latest version" in phone.inner_text("#update"))
+    pc.context.route("https://wa.me/**", lambda r: r.fulfill(body="ok"))
+    nav(pc, "sales"); pc.locator("#view tr[data-id]").first.click()
+    pc.evaluate("navigator.canShare = () => false")
+    with pc.expect_download() as dl: pc.click("#modal [data-do=wa]")
+    dl.value.save_as("/tmp/bill-picture.png")
+    import struct
+    head = open("/tmp/bill-picture.png", "rb").read(24)
+    check("bill sends as a picture", head[1:4] == b"PNG" and struct.unpack(">I", head[16:20])[0] == 1588)
+    pc.click("#modal [data-do=x]")
+    with pc.context.expect_page() as popup: pc.evaluate("shareText('Payment reminder', 'Assalam o Alaikum', '0300 1234567')")
+    popup.value.wait_for_load_state(); check("reminder opens WhatsApp", popup.value.url.startswith("https://wa.me/923001234567?text=Assalam") and pc.locator("#modal .box").count() == 0)
+    popup.value.close()
     pc.reload(); pc.wait_for_selector("nav"); nav(pc, "customers"); check("data survives reload, Urdu names intact", "علی Store" in pc.inner_text("#view"))
     # ---- offline ----
     def wait_sync(pg): pg.click("#view [data-do=reload]"); pg.wait_for_timeout(1500)
