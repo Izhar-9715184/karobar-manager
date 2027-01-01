@@ -339,15 +339,34 @@ function readLogo(file){
     img.src = url;
   });
 }
+// A QR picture is kept small: it travels with the other settings to the phone.
+function readQR(file){
+  return new Promise((ok, bad) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 480 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+      const png = c.toDataURL('image/png');
+      URL.revokeObjectURL(url); ok(png.length < 150000 ? png : c.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('This picture could not be opened.')); };
+    img.src = url;
+  });
+}
 function companyForm(){
   const s = D.settings;
-  let logo = s.logo || '';
+  let logo = s.logo || '', qr = s.qr || '';
   const box = form('Company details', field('Company name','business_name',s.business_name,'text','required') + field('Business line (e.g. Wholesale detergent dealer)','tagline',s.tagline) +
     `<div class="two">${field('Mobile no.','phone',s.phone,'tel')}${field('Second mobile no.','phone2',s.phone2,'tel')}${field('Email','email',s.email,'email')}${field('NTN / Registration no.','ntn',s.ntn)}</div>` +
-    field('Address','address',s.address) + area('Payment account (bank, Easypaisa, JazzCash)','bank',s.bank) + area('Terms printed at the bottom of the bill','terms',s.terms) +
+    field('Address','address',s.address) + `<h3>Payment details on the bill</h3><div class="two">${field('Bank name (or Easypaisa, JazzCash)','bank_name',s.bank_name)}${field('Account title','account_title',s.account_title)}${field('Account number','account_no',s.account_no)}<label>QR code picture<input type="file" id="qrfile" accept="image/*"></label></div>
+    <p class="mute">Crop the picture to the QR code only, so it scans easily.</p>
+    <p><img class="logoview" id="qrview" alt="" ${qr ? `src="${esc(qr)}"` : 'hidden'}> <button type="button" class="btn small del" id="noqr">Remove QR code</button></p>` + area('Other payment note (optional)','bank',s.bank) + area('Terms printed at the bottom of the bill','terms',s.terms) +
     `<div class="two">${field('Currency sign','currency',s.currency,'text','required')}<label>Logo (picture)<input type="file" id="logofile" accept="image/*"></label></div>
     <p><img class="logoview" id="logoview" alt="" ${logo ? `src="${esc(logo)}"` : 'hidden'}> <button type="button" class="btn small del" id="nologo">Remove logo</button></p>`,
-  v => db.update('settings', 1, Object.assign(v, {logo})));
+  v => db.update('settings', 1, Object.assign(v, {logo, qr})));
+  $('#qrfile', box).onchange = async e => { try { if (e.target.files[0]){ qr = await readQR(e.target.files[0]); const i = $('#qrview', box); i.src = qr; i.hidden = false; } } catch(x){ toast(x.message); } };
+  $('#noqr', box).onclick = () => { qr = ''; $('#qrview', box).hidden = true; };
   $('#logofile', box).onchange = async e => { try { if (e.target.files[0]){ logo = await readLogo(e.target.files[0]); const i = $('#logoview', box); i.src = logo; i.hidden = false; } } catch(x){ toast(x.message); } };
   $('#nologo', box).onclick = () => { logo = ''; $('#logoview', box).hidden = true; };
 }
@@ -459,7 +478,14 @@ function letterhead(title, meta){
 }
 const sheetPage = (title, meta, content) => `${letterhead(title, meta)}${wave('wavetop', '0 0 420 40', WAVE_TOP)}
   <div class="pad">${content}${footer()}</div>${wave('wavefoot', '0 0 420 50', WAVE_FOOT)}`;
-const footer = () => { const s = D.settings; return `<footer>${s.bank ? `<div class="box2"><b>Payment account</b><p>${esc(s.bank)}</p></div>` : ''}${s.terms ? `<div class="box2"><b>Terms</b><p>${esc(s.terms)}</p></div>` : ''}
+function payBox(title){
+  const s = D.settings;
+  const rows = [['Bank', s.bank_name], ['Account title', s.account_title], ['Account no', s.account_no]].filter(r => r[1]);
+  if (!rows.length && !s.bank && !s.qr) return '';
+  return `<div class="pay"><div class="payinfo"><small>${title}</small>${rows.map(([a,b]) => `<p>${a}: <b>${esc(b)}</b></p>`).join('')}${s.bank ? `<p class="paynote">${esc(s.bank)}</p>` : ''}</div>
+  ${s.qr ? `<div class="qr"><img src="${esc(s.qr)}" alt="Payment QR code"><span>Scan to pay</span></div>` : ''}</div>`;
+}
+const footer = () => { const s = D.settings; return `<footer>${payBox('PAYMENT DETAILS')}${s.terms ? `<div class="box2"><b>Terms</b><p>${esc(s.terms)}</p></div>` : ''}
   <div class="signs"><span>Customer signature</span><span>Authorised signature</span></div><p class="thanks">Thank you for your business</p></footer>`; };
 const party = p => p ? `<b>${esc(p.name)}</b><br>${[p.phone, p.address].filter(Boolean).map(esc).join('<br>')}` : '<b>Walk-in customer</b>';
 // Shows a sheet with its buttons. The sheet alone is what gets printed.
@@ -506,7 +532,7 @@ function remind(p){
   <table class="items"><thead><tr><th>Date</th><th>Detail</th><th class="n">Amount</th><th class="n">Paid</th><th class="n">Due</th></tr></thead><tbody>
   ${forward ? `<tr><td></td><td>Balance brought forward</td><td></td><td></td><td class="n">${n(forward)}</td></tr>` : ''}
   ${shown.map(e => `<tr><td>${niceDate(e.date)}</td><td>${e.what}</td><td class="n">${e.add ? n(e.add) : ''}</td><td class="n">${e.less ? n(e.less) : ''}</td><td class="n"><b>${n(e.bal)}</b></td></tr>`).join('')}</tbody></table>
-  <footer>${s.bank ? `<div class="box2"><b>Please pay to</b><p>${esc(s.bank)}</p></div>` : ''}<p>If you have already paid, please ignore this reminder.</p>
+  <footer>${payBox('PLEASE PAY TO')}<p>If you have already paid, please ignore this reminder.</p>
   <div class="signs"><span>Authorised signature</span></div></footer></div>${wave('wavefoot', '0 0 420 50', WAVE_FOOT, 'rfoot', '#991b1b', '#d97706')}`;
   const name = 'Reminder-' + p.name.replace(/[^\w]+/g, '-');
   paper(html, name, button('wa','Send on WhatsApp','alt'),

@@ -1,6 +1,6 @@
 'use strict';
 // Keeps the app screens on the device so it opens without internet. New versions load when online.
-const CACHE = 'karobar-v7', FILES = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'version.json'];
+const CACHE = 'karobar-v8', FILES = ['./', 'index.html', 'fonts.css', 'style.css', 'data.js', 'app.js', 'version.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

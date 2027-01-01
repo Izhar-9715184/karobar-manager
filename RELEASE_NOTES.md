@@ -1,3 +1,7 @@
+## 3.4.0
+- New bill font (Poppins) and a full A4 portrait page.
+- Bank name, account title, account number and a QR code picture in company details, printed on bills and reminders.
+
 ## 3.3.0
 - Remind now opens a Payment Reminder with the full credit detail. Send it on WhatsApp, print it or save it as PDF.
 

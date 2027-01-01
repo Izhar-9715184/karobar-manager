@@ -86,13 +86,15 @@ with sync_playwright() as p:
     nav(pc, "products"); check("cancel returns stock", "110 bag" in pc.inner_text("#view"))
     # company details and logo appear on the A4 bill
     nav(pc, "settings"); pc.click("text=Edit company details")
-    for k, v in dict(business_name="Ali Traders", tagline="Detergent wholesale", phone="0300 1111111", phone2="0321 2222222", address="Main Bazar, Lahore", bank="Easypaisa 0300 1111111", terms="Goods once sold are not returned").items(): pc.fill(f"#modal [name={k}]", v)
+    for k, v in dict(business_name="Ali Traders", tagline="Detergent wholesale", phone="0300 1111111", phone2="0321 2222222", address="Main Bazar, Lahore", bank_name="Easypaisa", account_title="Ali Raza", account_no="0300 1111111", terms="Goods once sold are not returned").items(): pc.fill(f"#modal [name={k}]", v)
+    from PIL import Image as _Q; _Q.effect_noise((900, 900), 100).point(lambda p: 255 if p > 128 else 0).save("/tmp/qr.png"); pc.set_input_files("#qrfile", "/tmp/qr.png"); pc.wait_for_selector("#qrview:not([hidden])")
     from PIL import Image
     Image.new("RGB", (600, 400), (14, 122, 95)).save("/tmp/logo.png"); pc.set_input_files("#logofile", "/tmp/logo.png"); pc.wait_for_timeout(500); save(pc)
     pc.wait_for_timeout(1500)
     check("company saved", data("master.json")["settings"][0]["phone2"] == "0321 2222222" and data("master.json")["settings"][0]["logo"].startswith("data:image/png"))
     nav(pc, "sales"); pc.click("tr.click:has-text('#0002')"); t = pc.inner_text(".sheet")
-    check("bill shows company details", all(x in t for x in ["Ali Traders", "Detergent wholesale", "0321 2222222", "Main Bazar", "Easypaisa", "not returned", "Five Thousand only"]))
+    check("bill shows company details", all(x in t for x in ["Ali Traders", "Detergent wholesale", "0321 2222222", "Main Bazar", "Easypaisa", "Ali Raza", "0300 1111111", "not returned", "Five Thousand only"]))
+    size = pc.eval_on_selector(".sheet", "e => [e.offsetWidth, e.offsetHeight]"); check("bill is A4 portrait with the QR code", size[1]/size[0] > 1.38 and pc.locator(".sheet .qr img").count() == 1)
     pc.screenshot(path="/tmp/shot-bill.png")
     pdf = pc.pdf(format="A4", print_background=True, prefer_css_page_size=True)
     import re as _re; open("/tmp/bill.pdf", "wb").write(pdf)
@@ -118,7 +120,7 @@ with sync_playwright() as p:
     dl.value.save_as("/tmp/bill-picture.png")
     import struct
     head = open("/tmp/bill-picture.png", "rb").read(24)
-    check("bill sends as a picture", head[1:4] == b"PNG" and struct.unpack(">I", head[16:20])[0] == 1588)
+    check("bill sends as a picture", head[1:4] == b"PNG" and struct.unpack(">I", head[16:20])[0] == 1588 and struct.unpack(">I", head[20:24])[0] >= 2240)
     pc.click("#modal [data-do=x]")
     with pc.context.expect_page() as popup: pc.evaluate("shareText('Payment reminder', 'Assalam o Alaikum', '0300 1234567')")
     popup.value.wait_for_load_state(); check("reminder opens WhatsApp", popup.value.url.startswith("https://wa.me/923001234567?text=Assalam") and pc.locator("#modal .box").count() == 0)
